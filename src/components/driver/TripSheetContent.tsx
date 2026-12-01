@@ -471,16 +471,6 @@ export const TripSheetContent = ({
               {trip.date}
             </Text>
           </View>
-          <View className="flex-row items-center">
-            <MaterialCommunityIcons
-              name="cash-multiple"
-              size={16}
-              color="#10b981"
-            />
-            <Text className="ml-1 text-sm font-bold text-foreground">
-              {trip.price}
-            </Text>
-          </View>
         </View>
         <View className="flex-row items-center">
           <MaterialCommunityIcons

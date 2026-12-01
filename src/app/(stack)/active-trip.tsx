@@ -34,7 +34,6 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
-  BackHandler,
   Linking,
   Modal,
   ScrollView,
@@ -152,6 +151,15 @@ const ActiveTripScreen = () => {
     router.replace("/(tabs)/new-route" as any);
   }, []);
 
+  /** Croix : on quitte la carte, le trajet continue et l'app reste utilisable. */
+  const leaveMap = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      goToDriverTab();
+    }
+  }, [goToDriverTab]);
+
   const completeTripMutation = useMutation({
     mutationFn: () => updateRouteStatus(routeId!, "COMPLETED"),
     onSuccess: () => {
@@ -188,18 +196,6 @@ const ActiveTripScreen = () => {
       goToDriverTab();
     }
   }, [trip, goToDriverTab]);
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      Alert.alert(
-        "Trajet en cours",
-        "Pour quitter, terminez le trajet ou annulez-le.",
-        [{ text: "OK" }],
-      );
-      return true;
-    });
-    return () => sub.remove();
-  }, []);
 
   useEffect(() => {
     let subscription: Location.LocationSubscription | null = null;
@@ -401,6 +397,15 @@ const ActiveTripScreen = () => {
                 Trajet en cours
               </Text>
             </View>
+            <TouchableOpacity
+              onPress={leaveMap}
+              accessibilityRole="button"
+              accessibilityLabel="Quitter la carte"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              className="absolute right-4 justify-center items-center bg-white rounded-full shadow-md size-9"
+            >
+              <Ionicons name="close" size={20} color="#0f172a" />
+            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -489,6 +494,11 @@ const ActiveTripScreen = () => {
                 <Text className="text-[10px] text-muted-foreground">
                   {p.seats} place(s)
                 </Text>
+                {p.price ? (
+                  <Text className="text-[11px] font-semibold text-emerald-700">
+                    {p.price}
+                  </Text>
+                ) : null}
               </View>
               {p.phone && (
                 <TouchableOpacity

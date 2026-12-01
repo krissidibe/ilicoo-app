@@ -1,5 +1,7 @@
+import { DriverActiveTripPill } from "@/src/components/driver/DriverActiveTripPill";
 import { DriverEndTripConfirmModal } from "@/src/components/driver/DriverEndTripConfirmModal";
 import { DriverTripGateOverlay } from "@/src/components/driver/DriverTripGateOverlay";
+import { PassengerEndTripConfirmModal } from "@/src/components/passenger/PassengerEndTripConfirmModal";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
@@ -56,8 +58,10 @@ const _layout = () => {
           }}
         />
       </Tabs>
+      <DriverActiveTripPill />
       <DriverTripGateOverlay />
       <DriverEndTripConfirmModal />
+      <PassengerEndTripConfirmModal />
     </>
   );
 };

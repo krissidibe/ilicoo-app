@@ -7,7 +7,6 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaListener } from "react-native-safe-area-context";
 import { Uniwind, useUniwind } from "uniwind";
 import { AnimatedSplashGate } from "../components/AnimatedSplashGate";
-import { DriverActiveTripGuard } from "../components/DriverActiveTripGuard";
 import AppBottomSheet from "../components/Sheet/AppBottomSheet";
 import "../global.css";
 import { getUser } from "../lib/get-user";
@@ -53,9 +52,6 @@ export default function RootLayout() {
           }}
         >
           <ThemeProvider value={NAV_THEME["light"]}>
-            {isAuthenticated ? (
-              <DriverActiveTripGuard isAuthenticated={isAuthenticated} />
-            ) : null}
             <StatusBar />
             {/*  <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" options={{ headerShown: false }} />

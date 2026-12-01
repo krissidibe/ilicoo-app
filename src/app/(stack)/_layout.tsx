@@ -2,7 +2,9 @@ import { Stack } from "expo-router";
 import React from "react";
 
 /**
- * Écran active-trip : pas de swipe retour — le chauffeur doit terminer ou annuler.
+ * Écrans de signalement : le swipe retour est désactivé quand le signalement est
+ * obligatoire (voir `gestureEnabled` posé par les écrans eux-mêmes).
+ * active-trip n'est plus bloquant : on peut quitter la carte pendant le trajet.
  */
 export default function StackGroupLayout() {
   return (
@@ -10,7 +12,6 @@ export default function StackGroupLayout() {
       <Stack.Screen
         name="active-trip"
         options={{
-          gestureEnabled: false,
           animation: "slide_from_right",
         }}
       />

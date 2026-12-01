@@ -230,10 +230,12 @@ const EditPermitScreen = () => {
   });
 
   const applySavedUser = useCallback(
-    (saved: PermitFormValues): void => {
+    (saved: PermitFormValues, isPermitVerified?: boolean): void => {
       queryClient.setQueryData(["user"], (current: typeof user) => ({
         ...(current ?? {}),
         ...saved,
+        // Un permis modifié repasse « en cours de validation » côté API.
+        ...(isPermitVerified === undefined ? {} : { isPermitVerified }),
       }));
       reset(saved);
     },
@@ -266,7 +268,7 @@ const EditPermitScreen = () => {
       permitPhotoBack: values.permitPhotoBack || null,
       permitNumber: values.permitNumber || null,
     });
-    applySavedUser(toFormValues(saved));
+    applySavedUser(toFormValues(saved), saved.isPermitVerified);
   };
 
   const clearLocalPreview = (field: DocumentField): void => {
@@ -380,7 +382,7 @@ const EditPermitScreen = () => {
     mutationFn: updateProfile,
     onSuccess: async (saved) => {
       const savedValues = toFormValues(saved);
-      applySavedUser(savedValues);
+      applySavedUser(savedValues, saved.isPermitVerified);
       setHasDocumentChanges(false);
       const hasDocs = DOCUMENT_FIELDS.some((d) => Boolean(savedValues[d.name]));
       if (user?.id) {
@@ -461,6 +463,42 @@ const EditPermitScreen = () => {
               profil vérifié.
             </Text>
           )}
+        </View>
+
+        {/* Permis : obligatoire et validé par un admin pour publier en voiture */}
+        <View
+          className={`flex-row gap-2 items-center p-3 mb-4 rounded-xl border ${
+            user?.permitPhoto && user?.isPermitVerified
+              ? "border-emerald-200 bg-emerald-50"
+              : "border-amber-200 bg-amber-50"
+          }`}
+        >
+          <Ionicons
+            name={
+              user?.permitPhoto && user?.isPermitVerified
+                ? "checkmark-circle-outline"
+                : "car-outline"
+            }
+            size={18}
+            color={
+              user?.permitPhoto && user?.isPermitVerified
+                ? "#059669"
+                : "#b45309"
+            }
+          />
+          <Text
+            className={`flex-1 text-sm ${
+              user?.permitPhoto && user?.isPermitVerified
+                ? "text-emerald-700"
+                : "text-amber-700"
+            }`}
+          >
+            {!user?.permitPhoto
+              ? "Pour publier un trajet en voiture, renseignez votre permis de conduire."
+              : user?.isPermitVerified
+                ? "Permis de conduire validé : vous pouvez publier un trajet en voiture."
+                : "Permis de conduire en cours de validation par l'administrateur."}
+          </Text>
         </View>
 
         <Text className="mb-4 text-sm text-muted-foreground">

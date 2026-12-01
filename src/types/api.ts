@@ -22,6 +22,8 @@ export type UserApi = {
   gender: string;
   /** Compte vérifié (admin) */
   isVerified?: boolean;
+  /** Permis validé par un admin — requis pour publier un trajet en voiture */
+  isPermitVerified?: boolean;
   permitNumber?: string | null;
   permitPhoto?: string | null;
   permitPhotoBack?: string | null;

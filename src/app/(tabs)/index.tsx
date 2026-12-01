@@ -1,6 +1,5 @@
 import { CommissionPendingModal } from "@/src/components/CommissionPendingModal";
 import { RouteMapView } from "@/src/components/Map/RouteMapView";
-import StarRating from "@/src/components/StarRating";
 import { VerifiedBadge } from "@/src/components/VerifiedBadge";
 import type { RecentTrip, TripStatus } from "@/src/data/recentTrips";
 import { mapRoutePassengerToRecentTrip } from "@/src/lib/mappers";
@@ -13,17 +12,14 @@ import { getNotifications } from "@/src/services/notification.service";
 import { getPaymentsSummary } from "@/src/services/payment.service";
 import { queryKeys } from "@/src/services/queryKeys";
 import {
-  createRating,
-  getRatedTripIds,
-  markTripAsRated,
-} from "@/src/services/rating.service";
-import { getReportedRouteIds } from "@/src/services/report.service";
-import {
   cancelMyTrip,
   getRoutePassengers,
-  updateRoutePassengerStatus,
 } from "@/src/services/routePassenger.service";
 import { getUser as getUserProfile } from "@/src/services/user.service";
+import {
+  anyBlockingModalSelector,
+  useBlockingModalStore,
+} from "@/src/store/blockingModal.store";
 import { useBottomSheetStore } from "@/src/store/bottomSheet.store";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,16 +37,10 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
-  Keyboard,
-  KeyboardAvoidingView,
   Linking,
-  Modal,
-  Platform,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown, ZoomIn } from "react-native-reanimated";
@@ -100,7 +90,6 @@ const statusConfig = (
 const ACTIVE_TRIP_STATUSES: TripStatus[] = ["En attente", "En cours"];
 
 const HomeScreen = () => {
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const queryClient = useQueryClient();
   const {
     data: currentUser,
@@ -114,6 +103,8 @@ const HomeScreen = () => {
   const { open, close } = useBottomSheetStore();
   /** Les Modal RN s'affichent au-dessus des écrans empilés : on les masque hors focus. */
   const isFocused = useIsFocused();
+  /** Pop-up bloquante (démarrage / fin de trajet) affichée : on masque la commission. */
+  const blockingModalOpen = useBlockingModalStore(anyBlockingModalSelector);
   const { data: routePassengersData, isLoading: isLoadingTrips } = useQuery({
     ...getRoutePassengers(),
     refetchInterval: 5000,
@@ -147,99 +138,10 @@ const HomeScreen = () => {
     },
   });
 
-  const ratingMutation = useMutation({
-    mutationFn: createRating,
-    onSuccess: () => {
-      Alert.alert("Merci", "Votre note a été enregistrée !");
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.routePassengers.all,
-      });
-    },
-    onError: (e) => {
-      Alert.alert(
-        "Erreur",
-        e instanceof Error ? e.message : "Impossible de noter",
-      );
-    },
-  });
 
-  const confirmTripMutation = useMutation({
-    mutationFn: (routePassengerId: string) =>
-      updateRoutePassengerStatus(routePassengerId, "COMPLETED"),
-    onSuccess: async () => {
-      const trip = ratingPopupTripRef.current;
-      if (trip?.id) {
-        await markTripAsRated(String(trip.id));
-      }
-      setRatingPopupConfirmed(true);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.routePassengers.all,
-      });
-    },
-    onError: (e) => {
-      Alert.alert(
-        "Erreur",
-        e instanceof Error ? e.message : "Impossible de confirmer le trajet",
-      );
-    },
-  });
-
-  /**
-   * « Non effectué » : on ouvre seulement l'écran de signalement. Rien n'est validé
-   * avant l'envoi (le backend passe la réservation en CANCELLED avec le signalement) :
-   * si l'utilisateur revient en arrière, la pop-up obligatoire réapparaît.
-   */
-  const handleTripNotDone = (trip: RecentTrip): void => {
-    if (!trip.driver?.id) {
-      Alert.alert("Erreur", "Impossible d'identifier le chauffeur.");
-      return;
-    }
-    setRatingPopupTrip(null);
-    setRatingPopupConfirmed(false);
-    router.push({
-      pathname: "/(stack)/report",
-      params: {
-        routeId: String(trip.id),
-        driverId: trip.driver.id,
-        driverName: trip.driver.name,
-        from: trip.from,
-        to: trip.to,
-        mode: "non-effectue",
-      },
-    } as never);
-  };
-
-  const [ratingPopupTrip, setRatingPopupTrip] = useState<RecentTrip | null>(
-    null,
-  );
-  const [ratingPopupStars, setRatingPopupStars] = useState(0);
-  const [ratingPopupComment, setRatingPopupComment] = useState("");
-  const [ratingPopupSubmitted, setRatingPopupSubmitted] = useState(false);
-  const [ratingPopupConfirmed, setRatingPopupConfirmed] = useState(false);
-  /** Évite les courses async / fermeture bloquante par la modal commission (RN empile la 2e Modal au-dessus). */
-  const ratingPopupTripRef = useRef<RecentTrip | null>(null);
-  useEffect(() => {
-    ratingPopupTripRef.current = ratingPopupTrip;
-  }, [ratingPopupTrip]);
-  const ratingPopupConfirmedRef = useRef(false);
-  useEffect(() => {
-    ratingPopupConfirmedRef.current = ratingPopupConfirmed;
-  }, [ratingPopupConfirmed]);
-
-  /** Relance la recherche d'un trajet à confirmer à chaque retour sur l'accueil. */
-  const [popupCheckNonce, setPopupCheckNonce] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
-      // Au retour (ex. depuis « Signaler un problème » sans envoi), on repart de
-      // l'état serveur + local : la pop-up obligatoire réapparaît si besoin.
-      if (
-        !ratingPopupTripRef.current?.routePassengerId ||
-        !ratingPopupConfirmedRef.current
-      ) {
-        setRatingPopupTrip(null);
-      }
-      setPopupCheckNonce((n) => n + 1);
       queryClient.invalidateQueries({ queryKey: ["route-passengers"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.invalidateQueries({ queryKey: ["payments", "summary"] });
@@ -261,14 +163,14 @@ const HomeScreen = () => {
   }, [unreadCount]);
 
   useEffect(() => {
-    if (ratingPopupTrip !== null) {
+    if (blockingModalOpen) {
       setCommissionPopupVisible(false);
       return;
     }
     if ((paymentsData?.pendingPayments?.length ?? 0) > 0) {
       setCommissionPopupVisible(true);
     }
-  }, [ratingPopupTrip, paymentsData?.pendingPayments?.length]);
+  }, [blockingModalOpen, paymentsData?.pendingPayments?.length]);
 
   const displayedTrips: RecentTrip[] = useMemo(
     () =>
@@ -280,39 +182,6 @@ const HomeScreen = () => {
     [routePassengersData, currentUser?.id],
   );
 
-  useEffect(() => {
-    if (!routePassengersData || routePassengersData.length === 0) return;
-    const allTrips = routePassengersData.map((rp) =>
-      mapRoutePassengerToRecentTrip(rp, currentUser?.id),
-    );
-    const pendingConfirm = allTrips.filter(
-      (t) =>
-        t.status === "Termine" &&
-        t.driver?.id &&
-        t.passengerApiStatus === "ACCEPTED",
-    );
-    if (pendingConfirm.length === 0) return;
-
-    (async () => {
-      const [ratedIds, reportedIds] = await Promise.all([
-        getRatedTripIds(),
-        getReportedRouteIds(),
-      ]);
-      const excluded = new Set([
-        ...ratedIds.map(String),
-        ...reportedIds.map(String),
-      ]);
-      const pending = pendingConfirm.find((t) => !excluded.has(String(t.id)));
-      if (!pending || ratingPopupTripRef.current) {
-        return;
-      }
-      setRatingPopupTrip(pending);
-      setRatingPopupStars(0);
-      setRatingPopupComment("");
-      setRatingPopupSubmitted(false);
-      setRatingPopupConfirmed(false);
-    })();
-  }, [routePassengersData, currentUser?.id, popupCheckNonce]);
 
   const callDriver = async (phone: string): Promise<void> => {
     const phoneUrl = `tel:${phone}`;
@@ -742,14 +611,14 @@ const HomeScreen = () => {
 
   return (
     <>
-      {/* Commission en premier dans l'arbre ; la modal notation est rendue après pour rester au-dessus si besoin */}
-      {/* Popup optionnel: payer la commission — masquée tant que la notation trajet est affichée */}
+      {/* Popup optionnel : payer la commission — masquée tant qu'une pop-up bloquante
+          (démarrage / fin de trajet, voir blockingModal.store) est affichée */}
       <CommissionPendingModal
         visible={
           isFocused &&
           commissionPopupVisible &&
           firstPendingPayment != null &&
-          ratingPopupTrip === null
+          !blockingModalOpen
         }
         onClose={() => setCommissionPopupVisible(false)}
         onPay={() => {
@@ -760,199 +629,6 @@ const HomeScreen = () => {
         pendingCommissionTotal={paymentsData?.pendingCommission}
       />
 
-      {/* Popup bloquant: confirmation + notation après trajet terminé (au-dessus de la commission) */}
-      <Modal
-        visible={ratingPopupTrip !== null && isFocused}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {}}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          className="flex-1 bg-black/50"
-        >
-          <ScrollView
-            className="flex-1"
-            contentContainerStyle={{
-              flexGrow: 1,
-              justifyContent: "center",
-              paddingHorizontal: 20,
-              paddingVertical: 24,
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            onScrollBeginDrag={Keyboard.dismiss}
-          >
-            <View
-              className="self-center p-5 bg-white rounded-3xl items-center"
-              style={{
-                width: Math.min(windowWidth - 40, 400),
-                maxHeight: windowHeight * 0.86,
-              }}
-            >
-              <MaterialCommunityIcons
-                name="check-circle-outline"
-                size={48}
-                color="#10b981"
-                style={{ marginBottom: 8 }}
-              />
-              <Text className="mb-1 text-lg font-bold text-emerald-700">
-                Trajet terminé !
-              </Text>
-              <Text
-                className="mb-1 text-sm text-center text-muted-foreground"
-                numberOfLines={3}
-              >
-                {ratingPopupTrip?.from} → {ratingPopupTrip?.to}
-              </Text>
-
-              {!ratingPopupConfirmed ? (
-                <>
-                  <View className="flex-row flex-wrap gap-1 justify-center items-center px-1 mt-2 mb-4">
-                    <Text className="text-sm text-center text-muted-foreground">
-                      Confirmez-vous le trajet avec
-                    </Text>
-                    <Text className="text-sm font-semibold text-foreground">
-                      {ratingPopupTrip?.driver?.name ?? "le chauffeur"}
-                    </Text>
-                    {ratingPopupTrip?.driver?.isVerified ? (
-                      <VerifiedBadge size={16} />
-                    ) : null}
-                    <Text className="text-sm text-muted-foreground">?</Text>
-                  </View>
-                  <View className="flex-row w-full gap-2">
-                    <TouchableOpacity
-                      onPress={() => {
-                        if (ratingPopupTrip) handleTripNotDone(ratingPopupTrip);
-                      }}
-                      disabled={confirmTripMutation.isPending}
-                      className="flex-1 items-center px-3 py-2.5 rounded-xl border border-red-300 bg-red-50"
-                    >
-                      <Text className="text-sm font-semibold text-center text-red-600">
-                        Non effectué
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        const passengerId = ratingPopupTrip?.routePassengerId;
-                        if (!passengerId) {
-                          Alert.alert(
-                            "Erreur",
-                            "Impossible d'identifier ce trajet.",
-                          );
-                          return;
-                        }
-                        confirmTripMutation.mutate(passengerId);
-                      }}
-                      disabled={confirmTripMutation.isPending}
-                      className="flex-1 items-center px-3 py-2.5 rounded-xl bg-emerald-600"
-                    >
-                      {confirmTripMutation.isPending ? (
-                        <ActivityIndicator size="small" color="#ffffff" />
-                      ) : (
-                        <Text className="text-sm font-semibold text-center text-white">
-                          Confirmer
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View className="flex-row flex-wrap gap-1 justify-center items-center px-1 mb-4">
-                    <Text className="text-sm text-center text-muted-foreground">
-                      Comment était votre trajet avec
-                    </Text>
-                    <Text className="text-sm font-semibold text-foreground">
-                      {ratingPopupTrip?.driver?.name}
-                    </Text>
-                    {ratingPopupTrip?.driver?.isVerified ? (
-                      <VerifiedBadge size={16} />
-                    ) : null}
-                    <Text className="text-sm text-muted-foreground">?</Text>
-                  </View>
-                  <StarRating
-                    rating={ratingPopupStars}
-                    size={32}
-                    editable={!ratingPopupSubmitted}
-                    onChange={(stars) => setRatingPopupStars(stars)}
-                  />
-                  <TextInput
-                    value={ratingPopupComment}
-                    onChangeText={setRatingPopupComment}
-                    placeholder="Ajouter une note (optionnel)"
-                    multiline
-                    numberOfLines={3}
-                    className="mt-4 w-full min-h-[72px] rounded-xl border border-gray-200 px-3 py-2 text-sm text-foreground"
-                    style={{ textAlignVertical: "top" }}
-                  />
-                  {!ratingPopupSubmitted ? (
-                    <TouchableOpacity
-                      onPress={() => {
-                        if (
-                          !ratingPopupTrip?.driver?.id ||
-                          ratingPopupStars < 1
-                        ) {
-                          Alert.alert(
-                            "Note requise",
-                            "Veuillez sélectionner au moins une étoile.",
-                          );
-                          return;
-                        }
-                        setRatingPopupSubmitted(true);
-                        ratingMutation.mutate(
-                          {
-                            routeId: String(ratingPopupTrip.id),
-                            toUserId: ratingPopupTrip.driver.id,
-                            stars: ratingPopupStars,
-                            comment: ratingPopupComment.trim() || undefined,
-                          },
-                          {
-                            onSuccess: () => {
-                              setTimeout(() => setRatingPopupTrip(null), 1200);
-                            },
-                            onError: () => {
-                              setRatingPopupSubmitted(false);
-                            },
-                          },
-                        );
-                      }}
-                      disabled={ratingMutation.isPending}
-                      className="mt-4 w-full items-center px-4 py-2.5 rounded-xl bg-emerald-600"
-                    >
-                      {ratingMutation.isPending ? (
-                        <ActivityIndicator size="small" color="#ffffff" />
-                      ) : (
-                        <Text className="text-sm font-semibold text-white">
-                          Envoyer la note
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  ) : null}
-                  {ratingPopupSubmitted && (
-                    <Text className="mt-3 text-sm font-medium text-emerald-600">
-                      Merci pour votre note !
-                    </Text>
-                  )}
-                  {!ratingPopupSubmitted && (
-                    <TouchableOpacity
-                      onPress={async () => {
-                        await markTripAsRated(String(ratingPopupTrip?.id));
-                        setRatingPopupTrip(null);
-                      }}
-                      className="mt-3"
-                    >
-                      <Text className="text-xs underline text-muted-foreground">
-                        Passer
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </>
-              )}
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
 
       <View className="flex-1 bg-background">
         <Animated.View
