@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 
 /**
@@ -57,4 +58,44 @@ export const isBlockingModalHiddenOnScreen = (
   return (
     last === "active-trip" || last === "report" || last === "report-passenger"
   );
+};
+
+/**
+ * Délai avant d'afficher une pop-up bloquante. Fermer une Modal native et en
+ * ouvrir une autre au même instant (ex. « Terminer le trajet » → récapitulatif,
+ * ou pop-up commission → pop-up de fin de trajet) ou en plein changement
+ * d'écran peut laisser l'écran figé : la nouvelle n'apparaît pas mais bloque
+ * les touches. On laisse donc la précédente finir de se fermer.
+ */
+const BLOCKING_MODAL_HANDOFF_MS = 400;
+
+/**
+ * Déclare qu'une pop-up bloquante veut s'afficher et renvoie si elle doit
+ * réellement être visible : aucune pop-up plus prioritaire demandée, et délai
+ * de passage de relais écoulé.
+ */
+export const useBlockingModalVisible = (
+  key: BlockingModalKey,
+  wants: boolean,
+): boolean => {
+  const setWants = useBlockingModalStore((s) => s.setWants);
+  const preempted = useBlockingModalStore(isPreemptedSelector(key));
+  const eligible = wants && !preempted;
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setWants(key, wants);
+    return () => setWants(key, false);
+  }, [key, wants, setWants]);
+
+  useEffect(() => {
+    if (!eligible) return;
+    const id = setTimeout(() => setReady(true), BLOCKING_MODAL_HANDOFF_MS);
+    return () => {
+      clearTimeout(id);
+      setReady(false);
+    };
+  }, [eligible]);
+
+  return eligible && ready;
 };

@@ -15,7 +15,11 @@ import {
 } from "@/src/lib/tripSchedule";
 import { cn } from "@/src/lib/utils";
 import { queryKeys } from "@/src/services/queryKeys";
-import { getMyRoutes, updateRouteStatus } from "@/src/services/route.service";
+import {
+  applyRouteStatusToCache,
+  getMyRoutes,
+  updateRouteStatus,
+} from "@/src/services/route.service";
 import { updateRoutePassengerStatus } from "@/src/services/routePassenger.service";
 import { useBottomSheetStore } from "@/src/store/bottomSheet.store";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -123,7 +127,9 @@ const DriverTripsScreen = () => {
       routeId: string;
       status: "ACCEPTED" | "COMPLETED" | "CANCELLED";
     }) => updateRouteStatus(routeId, status),
-    onSuccess: () => {
+    onSuccess: async (_data, { routeId, status }) => {
+      // Cache à jour avant toute navigation (carte du trajet, pop-ups).
+      await applyRouteStatusToCache(queryClient, routeId, status);
       queryClient.invalidateQueries({ queryKey: queryKeys.routes.mine });
       queryClient.invalidateQueries({ queryKey: ["routes", "stats"] });
       close();

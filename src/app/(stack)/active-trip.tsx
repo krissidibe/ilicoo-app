@@ -19,7 +19,11 @@ import {
   isArrivalDue,
 } from "@/src/lib/tripSchedule";
 import { queryKeys } from "@/src/services/queryKeys";
-import { getMyRoutes, updateRouteStatus } from "@/src/services/route.service";
+import {
+  applyRouteStatusToCache,
+  getMyRoutes,
+  updateRouteStatus,
+} from "@/src/services/route.service";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Location from "expo-location";
@@ -162,7 +166,8 @@ const ActiveTripScreen = () => {
 
   const completeTripMutation = useMutation({
     mutationFn: () => updateRouteStatus(routeId!, "COMPLETED"),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await applyRouteStatusToCache(queryClient, routeId!, "COMPLETED");
       queryClient.invalidateQueries({ queryKey: queryKeys.routes.mine });
       queryClient.invalidateQueries({ queryKey: ["routes", "stats"] });
       goToDriverTab();
@@ -177,7 +182,8 @@ const ActiveTripScreen = () => {
 
   const cancelTripMutation = useMutation({
     mutationFn: () => updateRouteStatus(routeId!, "CANCELLED"),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await applyRouteStatusToCache(queryClient, routeId!, "CANCELLED");
       queryClient.invalidateQueries({ queryKey: queryKeys.routes.mine });
       queryClient.invalidateQueries({ queryKey: ["routes", "stats"] });
       goToDriverTab();
@@ -289,7 +295,12 @@ const ActiveTripScreen = () => {
   }
 
   if (trip.status !== "En cours") {
-    return null;
+    // Redirection en cours (voir l'effet plus haut) : jamais d'écran vide.
+    return (
+      <View className="flex-1 justify-center items-center bg-background">
+        <ActivityIndicator size="large" color="#6366f1" />
+      </View>
+    );
   }
 
   const acceptedPassengers = trip.passengers.filter(

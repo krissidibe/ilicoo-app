@@ -19,13 +19,12 @@ import {
 import { getUser as getUserProfile } from "@/src/services/user.service";
 import {
   isBlockingModalHiddenOnScreen,
-  isPreemptedSelector,
-  useBlockingModalStore,
+  useBlockingModalVisible,
 } from "@/src/store/blockingModal.store";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useSegments } from "expo-router";
-import React, { useEffect } from "react";
+import React from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -107,10 +106,6 @@ const findNextPending = (
 export function PassengerEndTripConfirmModal() {
   const queryClient = useQueryClient();
   const segments = useSegments();
-  const setWants = useBlockingModalStore((s) => s.setWants);
-  const preempted = useBlockingModalStore(
-    isPreemptedSelector("passengerEndTrip"),
-  );
 
   const { data: currentUser } = useQuery(getUserProfile());
   const { data: routePassengersData } = useQuery({
@@ -163,19 +158,16 @@ export function PassengerEndTripConfirmModal() {
   const hiddenOnScreen = isBlockingModalHiddenOnScreen(
     segments as readonly string[],
   );
-  const wantsToShow = pending !== null && !hiddenOnScreen;
-
-  useEffect(() => {
-    setWants("passengerEndTrip", wantsToShow);
-    return () => setWants("passengerEndTrip", false);
-  }, [wantsToShow, setWants]);
+  const visible = useBlockingModalVisible(
+    "passengerEndTrip",
+    pending !== null && !hiddenOnScreen,
+  );
 
   if (!pending) return null;
 
   const { trip, step } = pending;
   const routeId = String(trip.id);
   const driverName = trip.driver?.name ?? "le chauffeur";
-  const visible = wantsToShow && !preempted;
 
   const handleConfirm = () => {
     if (!trip.routePassengerId) {

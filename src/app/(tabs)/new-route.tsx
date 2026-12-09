@@ -23,6 +23,7 @@ import { queryKeys } from "@/src/services/queryKeys";
 import {
   getDriverStats,
   getMyRoutes,
+  applyRouteStatusToCache,
   updateRouteStatus,
 } from "@/src/services/route.service";
 import { updateRoutePassengerStatus } from "@/src/services/routePassenger.service";
@@ -31,10 +32,14 @@ import {
   getVehicules,
   setDefaultVehicle,
 } from "@/src/services/vehicle.service";
+import {
+  anyBlockingModalSelector,
+  useBlockingModalStore,
+} from "@/src/store/blockingModal.store";
 import { useBottomSheetStore } from "@/src/store/bottomSheet.store";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -92,6 +97,9 @@ const Setting = () => {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("mes-trajets");
   const [commissionPopupVisible, setCommissionPopupVisible] = useState(false);
+  const isFocused = useIsFocused();
+  /** Pop-up bloquante (démarrage / fin de trajet) affichée : on masque la commission. */
+  const blockingModalOpen = useBlockingModalStore(anyBlockingModalSelector);
   /** Afficher uniquement les trajets ayant au moins une demande PENDING */
   const [showPendingOnly, setShowPendingOnly] = useState(false);
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
@@ -123,13 +131,21 @@ const Setting = () => {
   );
 
   useEffect(() => {
+    if (blockingModalOpen) {
+      setCommissionPopupVisible(false);
+      return;
+    }
     if (
       (paymentsData?.pendingPayments?.length ?? 0) > 0 &&
       !paymentsData?.isAccountBlocked
     ) {
       setCommissionPopupVisible(true);
     }
-  }, [paymentsData?.pendingPayments?.length, paymentsData?.isAccountBlocked]);
+  }, [
+    blockingModalOpen,
+    paymentsData?.pendingPayments?.length,
+    paymentsData?.isAccountBlocked,
+  ]);
 
   const trips: MyPublishedTrip[] = (routesData ?? []).map(
     mapRouteToMyPublishedTrip,
@@ -242,7 +258,9 @@ const Setting = () => {
       routeId: string;
       status: "ACCEPTED" | "COMPLETED" | "CANCELLED";
     }) => updateRouteStatus(routeId, status),
-    onSuccess: () => {
+    onSuccess: async (_data, { routeId, status }) => {
+      // Cache à jour avant toute navigation (carte du trajet, pop-ups).
+      await applyRouteStatusToCache(queryClient, routeId, status);
       queryClient.invalidateQueries({ queryKey: queryKeys.routes.mine });
       queryClient.invalidateQueries({ queryKey: ["routes", "stats"] });
       close();
@@ -415,9 +433,11 @@ const Setting = () => {
     <>
       <CommissionPendingModal
         visible={
+          isFocused &&
           commissionPopupVisible &&
           firstPendingPayment != null &&
-          !paymentsData?.isAccountBlocked
+          !paymentsData?.isAccountBlocked &&
+          !blockingModalOpen
         }
         onClose={() => setCommissionPopupVisible(false)}
         onPay={() => {

@@ -5,10 +5,14 @@ import { formatDepartureLabel } from "@/src/lib/departureDisplay";
 import { mapRouteToMyPublishedTrip } from "@/src/lib/mappers";
 import { isArrivalDue, isDepartureDue } from "@/src/lib/tripSchedule";
 import { queryKeys } from "@/src/services/queryKeys";
-import { getMyRoutes, updateRouteStatus } from "@/src/services/route.service";
+import {
+  applyRouteStatusToCache,
+  getMyRoutes,
+  updateRouteStatus,
+} from "@/src/services/route.service";
 import {
   isBlockingModalHiddenOnScreen,
-  useBlockingModalStore,
+  useBlockingModalVisible,
 } from "@/src/store/blockingModal.store";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,7 +33,6 @@ export function DriverTripGateOverlay() {
   const queryClient = useQueryClient();
   const segments = useSegments();
   const [now, setNow] = useState(() => new Date());
-  const setWants = useBlockingModalStore((s) => s.setWants);
 
   const { data: routesData } = useQuery({
     ...getMyRoutes(),
@@ -75,7 +78,10 @@ export function DriverTripGateOverlay() {
 
   const startMutation = useMutation({
     mutationFn: (routeId: string) => updateRouteStatus(routeId, "ACCEPTED"),
-    onSuccess: (_data, routeId) => {
+    onSuccess: async (_data, routeId) => {
+      // Statut à jour dans le cache avant d'ouvrir la carte : sinon elle lit
+      // encore « en attente » et se referme aussitôt.
+      await applyRouteStatusToCache(queryClient, routeId, "ACCEPTED");
       invalidateRoutes();
       router.push({
         pathname: "/(stack)/active-trip",
@@ -94,9 +100,10 @@ export function DriverTripGateOverlay() {
 
   const completeMutation = useMutation({
     mutationFn: (routeId: string) => updateRouteStatus(routeId, "COMPLETED"),
-    onSuccess: () => {
+    onSuccess: async (_data, routeId) => {
       // La suite (récap passagers puis confirmations) est gérée par
       // DriverEndTripConfirmModal dès que le trajet passe à « terminé ».
+      await applyRouteStatusToCache(queryClient, routeId, "COMPLETED");
       invalidateRoutes();
     },
     onError: (error) => {
@@ -114,12 +121,10 @@ export function DriverTripGateOverlay() {
   const hiddenOnScreen = isBlockingModalHiddenOnScreen(
     segments as readonly string[],
   );
-  const visible = gateTrip !== null && !hiddenOnScreen;
-
-  useEffect(() => {
-    setWants("tripGate", visible);
-    return () => setWants("tripGate", false);
-  }, [visible, setWants]);
+  const visible = useBlockingModalVisible(
+    "tripGate",
+    gateTrip !== null && !hiddenOnScreen,
+  );
 
   if (!gateTrip || !visible) {
     return null;

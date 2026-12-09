@@ -16,8 +16,7 @@ import {
 import { getMyRoutes } from "@/src/services/route.service";
 import {
   isBlockingModalHiddenOnScreen,
-  isPreemptedSelector,
-  useBlockingModalStore,
+  useBlockingModalVisible,
 } from "@/src/store/blockingModal.store";
 import type { RouteApi, RoutePassengerApi } from "@/src/types/api";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -88,8 +87,6 @@ const findNextPending = (
 export function DriverEndTripConfirmModal() {
   const queryClient = useQueryClient();
   const segments = useSegments();
-  const setWants = useBlockingModalStore((s) => s.setWants);
-  const preempted = useBlockingModalStore(isPreemptedSelector("driverEndTrip"));
 
   const { data: routesData } = useQuery({
     ...getMyRoutes(),
@@ -123,18 +120,15 @@ export function DriverEndTripConfirmModal() {
   const hiddenOnScreen = isBlockingModalHiddenOnScreen(
     segments as readonly string[],
   );
-  const wantsToShow = current !== null && !hiddenOnScreen;
-
-  useEffect(() => {
-    setWants("driverEndTrip", wantsToShow);
-    return () => setWants("driverEndTrip", false);
-  }, [wantsToShow, setWants]);
+  const visible = useBlockingModalVisible(
+    "driverEndTrip",
+    current !== null && !hiddenOnScreen,
+  );
 
   if (!current) return null;
 
   const { route, passenger, step } = current;
   const passengerName = passenger.user?.name ?? "le passager";
-  const visible = wantsToShow && !preempted;
 
   const closeSummary = async () => {
     await markDriverSummarySeen(route.id);

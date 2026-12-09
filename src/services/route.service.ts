@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { apiFetch } from "./apiFetch";
 import type { RouteApi } from "@/src/types/api";
 
@@ -120,6 +120,28 @@ export const updateRouteStatus = async (
     throw new Error((json as { error?: string }).error ?? "Erreur API");
   }
   return json.data;
+};
+
+/**
+ * À appeler juste après un changement de statut réussi, AVANT de naviguer :
+ * écrit le nouveau statut dans le cache « mes trajets ». Sans ça, l'écran suivant
+ * (carte du trajet, pop-ups de démarrage / fin) lit encore l'ancien statut tant
+ * que le rechargement réseau n'est pas terminé, et se comporte comme si rien
+ * n'avait changé (carte qui se referme, pop-up qui revient).
+ * Les rechargements déjà en vol sont annulés pour ne pas réécrire l'ancien statut.
+ */
+export const applyRouteStatusToCache = async (
+  queryClient: QueryClient,
+  routeId: string,
+  status: RouteApi["status"],
+): Promise<void> => {
+  const queryKey = ["routes", "mine"];
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<RouteApi[]>(queryKey, (routes) =>
+    routes?.map((route) =>
+      route.id === routeId ? { ...route, status } : route,
+    ),
+  );
 };
 
 export const getDriverStats = () => {
