@@ -9,7 +9,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import {
   ActivityIndicator,
-  RefreshControl,
   ScrollView,
   TouchableOpacity,
   View,
@@ -17,8 +16,11 @@ import {
 
 const PaymentScreen = () => {
   const queryClient = useQueryClient();
-  const { data, isLoading, isRefetching, refetch } =
-    useQuery(getPaymentsSummary());
+  // Rechargement silencieux à chaque ouverture de l'écran (pas de pull-to-refresh).
+  const { data, isLoading } = useQuery({
+    ...getPaymentsSummary(),
+    refetchOnMount: "always",
+  });
   const payMutation = useMutation({
     mutationFn: () => payPendingCommissions(),
     onSuccess: () => {
@@ -47,13 +49,6 @@ const PaymentScreen = () => {
       <ScrollView
         className="flex-1"
         contentContainerClassName="px-5 pt-4 pb-10"
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefetching && !isLoading}
-            onRefresh={() => { void refetch(); }}
-            tintColor="#6366f1"
-          />
-        }
       >
         {isLoading ? (
           <ActivityIndicator size="large" color="#6366f1" className="py-20" />

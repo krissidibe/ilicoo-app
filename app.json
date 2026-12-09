@@ -90,6 +90,7 @@
           "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location."
         }
       ],
+      "./plugins/withAndroidCleartextTraffic",
       "expo-web-browser",
       "expo-secure-store",
       [
