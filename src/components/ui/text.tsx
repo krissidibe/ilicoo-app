@@ -64,6 +64,20 @@ const ARIA_LEVEL: Partial<Record<TextVariant, string>> = {
 
 const TextClassContext = React.createContext<string | undefined>(undefined);
 
+/**
+ * Vrai dans un conteneur à hauteur fixe (bouton…) : le libellé doit rester sur
+ * UNE ligne et rétrécir s'il manque de place, au lieu de passer à la ligne —
+ * la 2e ligne serait coupée par le conteneur (« Se connecter » → « Se »).
+ */
+const TextSingleLineFitContext = React.createContext(false);
+
+/**
+ * Grossissement maximal lié au réglage « Taille de police » du téléphone.
+ * Au-delà, les mises en page à hauteur fixe (boutons, onglets, pastilles)
+ * débordent et le texte est coupé sur certains Android.
+ */
+const MAX_FONT_SIZE_MULTIPLIER = 1.15;
+
 function Text({
   className,
   asChild = false,
@@ -75,15 +89,56 @@ function Text({
     asChild?: boolean;
   }) {
   const textClass = React.useContext(TextClassContext);
+  const singleLineFit = React.useContext(TextSingleLineFitContext);
   const Component = asChild ? Slot.Text : RNText;
   return (
     <Component
-      className={cn(textVariants({ variant }), textClass, className)}
+      className={cn(
+        textVariants({ variant }),
+        textClass,
+        singleLineFit && "shrink text-center",
+        className,
+      )}
       role={variant ? ROLE[variant] : undefined}
       aria-level={variant ? ARIA_LEVEL[variant] : undefined}
+      maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+      // Android : la césure « highQuality » mesure parfois le texte plus étroit
+      // qu'il n'est dessiné (polices constructeur, graisses 600/700) et renvoie
+      // le dernier mot à la ligne. « simple » mesure et dessine pareil.
+      textBreakStrategy="simple"
+      {...(singleLineFit
+        ? {
+            numberOfLines: 1,
+            adjustsFontSizeToFit: true,
+            minimumFontScale: 0.7,
+          }
+        : null)}
       {...props}
     />
   );
 }
 
-export { Text, TextClassContext };
+/**
+ * Text React Native « brut » (aucune classe par défaut) avec les mêmes
+ * protections Android que `Text` : à utiliser à la place de l'import direct
+ * de `Text` depuis "react-native".
+ */
+function BaseText(
+  props: React.ComponentProps<typeof RNText> & React.RefAttributes<RNText>,
+) {
+  return (
+    <RNText
+      maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+      textBreakStrategy="simple"
+      {...props}
+    />
+  );
+}
+
+export {
+  BaseText,
+  MAX_FONT_SIZE_MULTIPLIER,
+  Text,
+  TextClassContext,
+  TextSingleLineFitContext,
+};

@@ -2,10 +2,10 @@ import { useEndTripPopupInputFocus } from "@/src/components/EndTripPopupShell";
 import StarRating from "@/src/components/StarRating";
 import { VerifiedBadge } from "@/src/components/VerifiedBadge";
 import React, { useState } from "react";
+import { BaseText as Text } from "@/src/components/ui/text";
 import {
   ActivityIndicator,
   Alert,
-  Text,
   TextInput,
   TouchableOpacity,
   View,

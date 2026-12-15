@@ -1,3 +1,4 @@
+import { ONLY_DRIVER_INFO_DEFAULT } from "@/src/lib/tripDisplay";
 import { RouteMapView } from "@/src/components/Map/RouteMapView";
 import { Text } from "@/src/components/ui/text";
 import { VerifiedBadge } from "@/src/components/VerifiedBadge";
@@ -20,12 +21,17 @@ import {
 
 type Props = {
   trip: RecentTrip;
+  /** true : « Mon trajet » reprend le départ et l'arrivée du chauffeur. */
+  onlyDriverInfo?: boolean;
 };
 
 /**
  * Même contenu que le sheet « Détails du trajet » sur l’accueil passager (index.tsx).
  */
-export const PassengerTripDetailBody = ({ trip }: Props) => {
+export const PassengerTripDetailBody = ({
+  trip,
+  onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT,
+}: Props) => {
   const queryClient = useQueryClient();
   const [mapModalVisible, setMapModalVisible] = useState(false);
 
@@ -64,6 +70,7 @@ export const PassengerTripDetailBody = ({ trip }: Props) => {
     driverDropLng !== 0;
 
   const hasMyRoute =
+    !onlyDriverInfo &&
     myInfo?.pickupLat != null &&
     myInfo?.pickupLng != null &&
     myInfo?.dropLat != null &&
@@ -257,7 +264,7 @@ export const PassengerTripDetailBody = ({ trip }: Props) => {
                 color="#2563eb"
               />
               <Text className="ml-1 text-xs text-muted-foreground">
-                Départ: {myInfo.from}
+                Départ: {onlyDriverInfo ? trip.from : myInfo.from}
               </Text>
             </View>
             <View className="flex-row items-center mb-2">
@@ -267,7 +274,7 @@ export const PassengerTripDetailBody = ({ trip }: Props) => {
                 color="#e11d48"
               />
               <Text className="ml-1 text-xs text-muted-foreground">
-                Arrivée: {myInfo.to}
+                Arrivée: {onlyDriverInfo ? trip.to : myInfo.to}
               </Text>
             </View>
             <View className="flex-row items-center mb-2">

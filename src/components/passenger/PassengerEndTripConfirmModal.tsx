@@ -25,10 +25,10 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useSegments } from "expo-router";
 import React from "react";
+import { BaseText as Text } from "@/src/components/ui/text";
 import {
   ActivityIndicator,
   Alert,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

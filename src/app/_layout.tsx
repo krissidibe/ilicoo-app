@@ -2,7 +2,7 @@ import { PortalHost } from "@rn-primitives/portal";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router, Stack, ThemeProvider } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
-import { StatusBar } from "react-native";
+import { Appearance, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaListener } from "react-native-safe-area-context";
 import { Uniwind, useUniwind } from "uniwind";
@@ -12,6 +12,15 @@ import "../global.css";
 import { getUser } from "../lib/get-user";
 import { NAV_THEME } from "../lib/theme";
 import { useAuthStore } from "../store/auth.store";
+
+// L'app n'a qu'un thème clair. Sans cela, sur un téléphone en mode sombre, les
+// composants natifs (texte sans couleur explicite, champs, sélecteurs de date,
+// alertes) passent en texte clair sur nos fonds blancs : texte invisible.
+try {
+  Appearance.setColorScheme("light");
+} catch {
+  // Non pris en charge (web) : sans effet.
+}
 
 export default function RootLayout() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);

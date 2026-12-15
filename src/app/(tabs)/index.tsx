@@ -1,3 +1,4 @@
+import { ONLY_DRIVER_INFO_DEFAULT } from "@/src/lib/tripDisplay";
 import { CommissionPendingModal } from "@/src/components/CommissionPendingModal";
 import { RouteMapView } from "@/src/components/Map/RouteMapView";
 import { VerifiedBadge } from "@/src/components/VerifiedBadge";
@@ -34,12 +35,12 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { BaseText as Text } from "@/src/components/ui/text";
 import {
   ActivityIndicator,
   Alert,
   Linking,
   ScrollView,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -189,7 +190,10 @@ const HomeScreen = () => {
     if (canOpen) await Linking.openURL(phoneUrl);
   };
 
-  const openMapSheet = (trip: RecentTrip): void => {
+  const openMapSheet = (
+    trip: RecentTrip,
+    onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT,
+  ): void => {
     const driverLat = trip.pickupLat ?? 0;
     const driverLng = trip.pickupLng ?? 0;
     const driverDropLat = trip.dropLat ?? 0;
@@ -204,6 +208,7 @@ const HomeScreen = () => {
 
     const myInfo = trip.myPassengerInfo;
     const hasMyRoute =
+      !onlyDriverInfo &&
       myInfo?.pickupLat != null &&
       myInfo?.pickupLng != null &&
       myInfo?.dropLat != null &&
@@ -247,7 +252,11 @@ const HomeScreen = () => {
     );
   };
 
-  const openTripDetails = (trip: RecentTrip): void => {
+  /** onlyDriverInfo : « Mon trajet » reprend le départ et l'arrivée du chauffeur. */
+  const openTripDetails = (
+    trip: RecentTrip,
+    onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT,
+  ): void => {
     const statusStyle = statusConfig(trip.status);
     const myInfo = trip.myPassengerInfo;
 
@@ -371,7 +380,7 @@ const HomeScreen = () => {
             <TouchableOpacity
               onPress={() => {
                 close();
-                openMapSheet(trip);
+                openMapSheet(trip, onlyDriverInfo);
               }}
               className="flex-row gap-2 justify-center items-center py-3 mt-3 rounded-xl border border-primary bg-primary/10"
             >
@@ -477,7 +486,7 @@ const HomeScreen = () => {
                 color="#2563eb"
               />
               <Text className="ml-1 text-xs text-muted-foreground">
-                Départ: {myInfo.from}
+                Départ: {onlyDriverInfo ? trip.from : myInfo.from}
               </Text>
             </View>
             <View className="flex-row items-center mb-2">
@@ -487,7 +496,7 @@ const HomeScreen = () => {
                 color="#e11d48"
               />
               <Text className="ml-1 text-xs text-muted-foreground">
-                Arrivée: {myInfo.to}
+                Arrivée: {onlyDriverInfo ? trip.to : myInfo.to}
               </Text>
             </View>
             <View className="flex-row items-center mb-2">

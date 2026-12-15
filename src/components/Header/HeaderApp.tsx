@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { BaseText as Text } from "@/src/components/ui/text";
+import { TouchableOpacity, View } from "react-native";
 
 type HeaderAppProps = {
   title: string;

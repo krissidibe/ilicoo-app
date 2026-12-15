@@ -1,3 +1,4 @@
+import { ONLY_DRIVER_INFO_DEFAULT } from "@/src/lib/tripDisplay";
 import { RoutePolyline } from "@/src/components/Map/RoutePolyline";
 import { AvatarWithVerifiedOutline } from "@/src/components/VerifiedBadge";
 import {
@@ -66,6 +67,8 @@ const ActiveTripScreen = () => {
   const { routeId } = useLocalSearchParams<{ routeId: string }>();
   const queryClient = useQueryClient();
   const mapRef = useRef<MapView>(null);
+  /** true : les passagers partagent le départ et l'arrivée du chauffeur. */
+  const onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT;
   const [driverLocation, setDriverLocation] = useState<{
     latitude: number;
     longitude: number;
@@ -94,7 +97,9 @@ const ActiveTripScreen = () => {
     if (trip.dropLat != null && trip.dropLng != null) {
       pts.push({ latitude: trip.dropLat, longitude: trip.dropLng });
     }
-    const accepted = trip.passengers.filter((p) => p.status === "ACCEPTED");
+    const accepted = onlyDriverInfo
+      ? []
+      : trip.passengers.filter((p) => p.status === "ACCEPTED");
     accepted.forEach((p) => {
       if (p.pickupLat != null && p.pickupLng != null) {
         pts.push({ latitude: p.pickupLat, longitude: p.pickupLng });
@@ -442,12 +447,13 @@ const ActiveTripScreen = () => {
               <Text className="text-xs text-muted-foreground">
                 {selectedPassenger.seats} place(s) • {selectedPassenger.rating}★
               </Text>
-              {selectedPassenger.pickupAddress && (
+              {(onlyDriverInfo ? trip?.from : selectedPassenger.pickupAddress) && (
                 <Text
                   className="text-[11px] text-muted-foreground mt-0.5"
                   numberOfLines={1}
                 >
-                  Prise en charge: {selectedPassenger.pickupAddress}
+                  Prise en charge:{" "}
+                  {onlyDriverInfo ? trip?.from : selectedPassenger.pickupAddress}
                 </Text>
               )}
             </View>

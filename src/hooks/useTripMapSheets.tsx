@@ -1,3 +1,4 @@
+import { ONLY_DRIVER_INFO_DEFAULT } from "@/src/lib/tripDisplay";
 import { RoutePolyline } from "@/src/components/Map/RoutePolyline";
 import { AvatarWithVerifiedOutline } from "@/src/components/VerifiedBadge";
 import {
@@ -19,7 +20,22 @@ import MapView, { Marker } from "react-native-maps";
 export const getPassengerRoute = (
   trip: MyPublishedTrip,
   passenger: PassengerRequest,
+  onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT,
 ) => {
+  // Même départ / arrivée que le chauffeur : on renvoie l'itinéraire du trajet.
+  if (
+    onlyDriverInfo &&
+    trip.pickupLat != null &&
+    trip.pickupLng != null &&
+    trip.dropLat != null &&
+    trip.dropLng != null
+  ) {
+    return {
+      coords: trip.routeCoordinates ?? [],
+      pickup: { lat: trip.pickupLat, lng: trip.pickupLng },
+      drop: { lat: trip.dropLat, lng: trip.dropLng },
+    };
+  }
   const coords = passenger.routeCoordinates?.length
     ? passenger.routeCoordinates
     : trip.routeCoordinates;
@@ -46,7 +62,16 @@ export type TripMapSheetHandlers = {
   onRejectPassenger: (tripId: string, passengerId: string) => void;
 };
 
-export function useTripMapSheets(handlers: TripMapSheetHandlers) {
+export type TripMapSheetOptions = {
+  /** true : les cartes n'affichent que l'itinéraire du chauffeur. */
+  onlyDriverInfo?: boolean;
+};
+
+export function useTripMapSheets(
+  handlers: TripMapSheetHandlers,
+  options: TripMapSheetOptions = {},
+) {
+  const onlyDriverInfo = options.onlyDriverInfo ?? ONLY_DRIVER_INFO_DEFAULT;
   const { open, close } = useBottomSheetStore();
   const { onAcceptPassenger, onRejectPassenger } = handlers;
 
@@ -60,7 +85,7 @@ export function useTripMapSheets(handlers: TripMapSheetHandlers) {
     trip: MyPublishedTrip,
     passenger: PassengerRequest,
   ): void => {
-    const { pickup, drop } = getPassengerRoute(trip, passenger);
+    const { pickup, drop } = getPassengerRoute(trip, passenger, onlyDriverInfo);
     if (!pickup || !drop) return;
 
     const region = {
@@ -146,11 +171,13 @@ export function useTripMapSheets(handlers: TripMapSheetHandlers) {
     trip.routeCoordinates?.forEach((c) =>
       allPoints.push({ lat: c.latitude, lng: c.longitude }),
     );
-    allPassengers.forEach((p) => {
-      p.routeCoordinates?.forEach((c) =>
-        allPoints.push({ lat: c.latitude, lng: c.longitude }),
-      );
-    });
+    if (!onlyDriverInfo) {
+      allPassengers.forEach((p) => {
+        p.routeCoordinates?.forEach((c) =>
+          allPoints.push({ lat: c.latitude, lng: c.longitude }),
+        );
+      });
+    }
 
     if (allPoints.length === 0 && trip.routeCoordinates?.length) {
       trip.routeCoordinates.forEach((c) =>
@@ -232,8 +259,8 @@ export function useTripMapSheets(handlers: TripMapSheetHandlers) {
                 pinColor="#e11d48"
               />
             )}
-            {allPassengers.map((p, i) => {
-              const { pickup, drop } = getPassengerRoute(trip, p);
+            {(onlyDriverInfo ? [] : allPassengers).map((p, i) => {
+              const { pickup, drop } = getPassengerRoute(trip, p, false);
               const color = colors[i % colors.length];
               if (!pickup || !drop) return null;
               return (

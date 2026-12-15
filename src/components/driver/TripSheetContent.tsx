@@ -1,3 +1,4 @@
+import { ONLY_DRIVER_INFO_DEFAULT } from "@/src/lib/tripDisplay";
 import {
   Avatar,
   AvatarFallback,
@@ -70,6 +71,8 @@ export type TripSheetContentProps = {
   hideRouteActions?: boolean;
   /** Rendu dans AppBottomSheet : le sheet gère déjà le scroll (évite un ScrollView imbriqué). */
   inSheet?: boolean;
+  /** true : chaque passager est affiché avec le départ et l'arrivée du chauffeur. */
+  onlyDriverInfo?: boolean;
 };
 
 export const TripSheetContent = ({
@@ -85,6 +88,7 @@ export const TripSheetContent = ({
   isRouteStatusPending,
   hideRouteActions = false,
   inSheet = false,
+  onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT,
 }: TripSheetContentProps) => {
   const { close, expandedPassengerId, setExpandedPassengerId } =
     useBottomSheetStore();
@@ -288,7 +292,7 @@ export const TripSheetContent = ({
               color="#2563eb"
             />
             <Text className="ml-1 text-xs text-muted-foreground">
-              Départ: {p.pickupAddress ?? t.from}
+              Départ: {onlyDriverInfo ? t.from : (p.pickupAddress ?? t.from)}
             </Text>
           </View>
           <View className="flex-row items-center mb-2">
@@ -298,7 +302,7 @@ export const TripSheetContent = ({
               color="#e11d48"
             />
             <Text className="ml-1 text-xs text-muted-foreground">
-              Arrivée: {p.dropAddress ?? t.to}
+              Arrivée: {onlyDriverInfo ? t.to : (p.dropAddress ?? t.to)}
             </Text>
           </View>
           <View className="flex-row items-center mb-2">

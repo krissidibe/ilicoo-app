@@ -14,6 +14,10 @@ const _layout = () => {
           tabBarActiveTintColor: "#0c3a6b",
           tabBarInactiveTintColor: "#64748BA2",
           freezeOnBlur: false,
+          // Libellés d'onglets : taille fixe, sinon « Publier un trajet » est
+          // coupé quand la police système du téléphone est agrandie.
+          tabBarAllowFontScaling: false,
+          tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
           tabBarStyle: {
             height: 90,
             backgroundColor: "#FFFFFF",

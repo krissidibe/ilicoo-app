@@ -23,7 +23,8 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useSegments } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Alert, Text, TouchableOpacity, View } from "react-native";
+import { BaseText as Text } from "@/src/components/ui/text";
+import { Alert, TouchableOpacity, View } from "react-native";
 
 /** Au-delà, un trajet terminé ne déclenche plus la popup (évite de remonter tout l'historique). */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;

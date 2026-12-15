@@ -1,3 +1,5 @@
+import { PlaceSearchInput, type PlaceSearchResult } from "@/src/components/Map/PlaceSearchInput";
+import { PublishRestrictionSheet } from "@/src/components/driver/PublishRestrictionSheet";
 import { Button } from "@/src/components/ui/button";
 import {
   Card,
@@ -6,6 +8,7 @@ import {
   CardTitle,
 } from "@/src/components/ui/card";
 import { Text } from "@/src/components/ui/text";
+import { getPublishRestriction } from "@/src/lib/publishRequirements";
 import {
   cn,
   formatPriceDisplay,
@@ -14,7 +17,9 @@ import {
 } from "@/src/lib/utils";
 import { getPaymentsSummary } from "@/src/services/payment.service";
 import { createRoute } from "@/src/services/route.service";
+import { getUser } from "@/src/services/user.service";
 import { getVehicules } from "@/src/services/vehicle.service";
+import { useBottomSheetStore } from "@/src/store/bottomSheet.store";
 import type { VehicleApi } from "@/src/types/api";
 import { calculateRouteWithGoogle } from "@/src/utils/routeGeometry";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,9 +27,9 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { useQuery } from "@tanstack/react-query";
-import Constants from "expo-constants";
-import { router } from "expo-router";
+import { reverseGeocode } from "@/src/utils/placeLookup";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { router, useFocusEffect } from "expo-router";
 import React from "react";
 import {
   Alert,
@@ -35,7 +40,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { GooglePlacesAutocomplete } from "react-native-google-places-autocomplete";
 import MapView, {
   Marker,
   Polyline,
@@ -101,21 +105,6 @@ const quartiers: Quartier[] = [
 const formatPointLabel = (lat: number, lng: number) =>
   `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 
-/** Texte exact comme dans la liste de recherche Google (ligne cliquée). */
-const getPlaceDisplayNameFromAutocomplete = (
-  data: { description?: string },
-  details: { formatted_address?: string; name?: string } | null | undefined,
-  lat: number,
-  lng: number,
-): string => {
-  const fromRow = data.description?.trim();
-  if (fromRow) return fromRow;
-  return (
-    details?.formatted_address?.trim() ||
-    details?.name?.trim() ||
-    formatPointLabel(lat, lng)
-  );
-};
 const formatDate = (d: Date) =>
   d.toLocaleDateString("fr-FR", {
     weekday: "short",
@@ -139,6 +128,7 @@ const ShareRouteScreen = () => {
     null,
   );
   const [quartierSearch, setQuartierSearch] = React.useState("");
+  const [isResolvingPlace, setIsResolvingPlace] = React.useState(false);
   const [departure, setDeparture] = React.useState<RoutePoint | null>(null);
   const [arrival, setArrival] = React.useState<RoutePoint | null>(null);
   const [routeCoordinates, setRouteCoordinates] = React.useState<LatLng[]>([]);
@@ -231,6 +221,20 @@ const ShareRouteScreen = () => {
   );
 
   const { data: vehicles = [] } = useQuery(getVehicules());
+  const queryClient = useQueryClient();
+  const { data: userProfile, refetch: refetchUserProfile } = useQuery(
+    getUser(),
+  );
+  const { open: openSheet, close: closeSheet } = useBottomSheetStore();
+  const [isCheckingRequirements, setIsCheckingRequirements] =
+    React.useState(false);
+
+  // Retour depuis « Mes documents » : le profil (permis, vérification) est relu.
+  useFocusEffect(
+    React.useCallback(() => {
+      void refetchUserProfile();
+    }, [refetchUserProfile]),
+  );
   const { data: paymentsData } = useQuery({
     ...getPaymentsSummary(),
     refetchInterval: 10_000,
@@ -278,7 +282,74 @@ const ShareRouteScreen = () => {
       : quartiers.filter((x) => x.name.toLowerCase().includes(q));
   }, [quartierSearch]);
 
-  const canGoStep2 = Boolean(selectedVehicleId);
+  /**
+   * Restriction liée au véhicule choisi (voiture → permis ; moto → compte vérifié).
+   * Tant qu'elle existe, impossible de dépasser l'étape « Véhicule ».
+   */
+  const publishRestriction = React.useMemo(
+    () =>
+      selectedVehicle && userProfile
+        ? getPublishRestriction(userProfile, selectedVehicle.type)
+        : null,
+    [selectedVehicle, userProfile],
+  );
+
+  const showPublishRestrictionSheet = React.useCallback(
+    (
+      restriction: NonNullable<ReturnType<typeof getPublishRestriction>>,
+      vehicleType: VehicleApi["type"],
+    ) => {
+      openSheet(
+        <PublishRestrictionSheet
+          restriction={restriction}
+          vehicleType={vehicleType}
+          onClose={closeSheet}
+          onAction={() => {
+            closeSheet();
+            router.push("/(stack)/edit-permit" as any);
+          }}
+        />,
+        [],
+        { scrollable: false },
+      );
+    },
+    [closeSheet, openSheet],
+  );
+
+  /** « Continuer » après le choix du véhicule : profil relu sur le serveur puis contrôle. */
+  const handleVehicleStepContinue = async (): Promise<void> => {
+    if (!selectedVehicle || isCheckingRequirements) return;
+    setIsCheckingRequirements(true);
+    try {
+      let profile = userProfile;
+      try {
+        profile = await queryClient.fetchQuery({
+          ...getUser(),
+          staleTime: 0,
+        });
+      } catch {
+        // Hors ligne : on se base sur le dernier profil connu.
+      }
+      if (!profile) {
+        Alert.alert(
+          "Vérification impossible",
+          "Impossible de vérifier votre compte pour le moment. Vérifiez votre connexion internet puis réessayez.",
+        );
+        return;
+      }
+      const restriction = getPublishRestriction(profile, selectedVehicle.type);
+      if (restriction) {
+        showPublishRestrictionSheet(restriction, selectedVehicle.type);
+        return;
+      }
+      setStep(2);
+    } finally {
+      setIsCheckingRequirements(false);
+    }
+  };
+
+  const canGoStep2 =
+    Boolean(selectedVehicleId) && Boolean(userProfile) && !publishRestriction;
   const canGoStep3 = canGoStep2 && Boolean(departure) && Boolean(arrival);
   const canGoStep4 =
     canGoStep3 && Boolean(tripDateValue) && Boolean(tripTimeValue);
@@ -296,17 +367,35 @@ const ShareRouteScreen = () => {
     [unitTripPrice],
   );
 
-  const getAddressFromCoordinates = async (lat: number, lng: number) => {
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
-      );
-      const data = await res.json();
-      return data?.display_name ?? "Adresse indisponible";
-    } catch {
-      return "Adresse indisponible";
-    }
-  };
+  /** Adresse lisible du point ; à défaut, ses coordonnées (jamais de point « vide »). */
+  const getAddressFromCoordinates = async (lat: number, lng: number) =>
+    (await reverseGeocode(lat, lng)) ?? formatPointLabel(lat, lng);
+
+  /** Dernière interaction avec la recherche (saisie, focus, ligne choisie). */
+  const lastSearchInteractionRef = React.useRef(0);
+  /** Numéro de la dernière sélection : une réponse tardive ne l'écrase pas. */
+  const pointSelectionSeqRef = React.useRef(0);
+
+  const markSearchInteraction = React.useCallback(() => {
+    lastSearchInteractionRef.current = Date.now();
+  }, []);
+
+  const handlePlaceSelected = React.useCallback((place: PlaceSearchResult) => {
+    pointSelectionSeqRef.current += 1;
+    lastSearchInteractionRef.current = Date.now();
+    setPendingPoint({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      label: place.displayName,
+      address: place.displayName,
+    });
+    mapRef.current?.animateToRegion({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
+    });
+  }, []);
 
   const calculateRoute = async (from: RoutePoint, to: RoutePoint) => {
     try {
@@ -342,8 +431,14 @@ const ShareRouteScreen = () => {
 
   const onCoordinatePress = async (coordinate: LatLng) => {
     if (!activeMapField) return;
+    // Appui « à travers » la liste de résultats (ou juste après le choix d'une
+    // ligne) : on ne remplace pas l'adresse choisie par le point sous le doigt.
+    if (isResolvingPlace) return;
+    if (Date.now() - lastSearchInteractionRef.current < 700) return;
     const { latitude, longitude } = coordinate;
+    const seq = ++pointSelectionSeqRef.current;
     const address = await getAddressFromCoordinates(latitude, longitude);
+    if (seq !== pointSelectionSeqRef.current) return;
     const pt: RoutePoint = {
       latitude,
       longitude,
@@ -362,11 +457,20 @@ const ShareRouteScreen = () => {
   };
 
   const applyCurrentLocation = async () => {
-    if (!currentLocation || !activeMapField) return;
+    if (!activeMapField) return;
+    if (!currentLocation) {
+      Alert.alert(
+        "Position indisponible",
+        "Votre position n'est pas encore disponible. Activez la localisation puis réessayez.",
+      );
+      return;
+    }
+    const seq = ++pointSelectionSeqRef.current;
     const address = await getAddressFromCoordinates(
       currentLocation.latitude,
       currentLocation.longitude,
     );
+    if (seq !== pointSelectionSeqRef.current) return;
     const pt: RoutePoint = {
       latitude: currentLocation.latitude,
       longitude: currentLocation.longitude,
@@ -384,6 +488,7 @@ const ShareRouteScreen = () => {
   };
 
   const setPointFromQuartier = async (q: Quartier) => {
+    pointSelectionSeqRef.current += 1;
     const displayName = q.name.trim();
     const pt: RoutePoint = {
       latitude: q.latitude,
@@ -418,12 +523,14 @@ const ShareRouteScreen = () => {
   };
 
   const openMapPicker = (field: PointField) => {
+    setIsResolvingPlace(false);
     setActiveMapField(field);
     setPendingPoint(field === "depart" ? departure : arrival);
     setQuartierSearch("");
   };
 
   const closeMapPicker = async () => {
+    setIsResolvingPlace(false);
     setActiveMapField(null);
     setPendingPoint(null);
     setQuartierSearch("");
@@ -558,100 +665,11 @@ const ShareRouteScreen = () => {
             <View className="w-6" />
           </View>
           <View className="z-50">
-            <GooglePlacesAutocomplete
-              placeholder="Rechercher un lieu..."
-              fetchDetails
-              onPress={(data, details) => {
-                if (details?.geometry?.location) {
-                  const { lat, lng } = details.geometry.location;
-                  const displayName = getPlaceDisplayNameFromAutocomplete(
-                    data,
-                    details,
-                    lat,
-                    lng,
-                  );
-                  const point: RoutePoint = {
-                    latitude: lat,
-                    longitude: lng,
-                    label: displayName,
-                    address: displayName,
-                  };
-                  setPendingPoint(point);
-                  mapRef.current?.animateToRegion({
-                    latitude: lat,
-                    longitude: lng,
-                    latitudeDelta: 0.01,
-                    longitudeDelta: 0.01,
-                  });
-                }
-              }}
-              nearbyPlacesAPI="GooglePlacesSearch"
-              debounce={400}
-              minLength={2}
-              listViewDisplayed="auto"
-              GooglePlacesDetailsQuery={{
-                fields: "geometry,formatted_address,name,address_components",
-              }}
-              query={{
-                key: Constants.expoConfig?.extra?.googleMapsApiKey ?? "",
-                language: "fr",
-                components: "country:ml",
-                types: "geocode|establishment",
-                radius: 50000,
-                location: "12.6392,-8.0029",
-              }}
-              styles={{
-                container: { flex: 0, zIndex: 1 },
-                textInput: {
-                  height: 44,
-                  borderRadius: 12,
-                  paddingHorizontal: 12,
-                  fontSize: 14,
-                  backgroundColor: "white",
-                  borderWidth: 1,
-                  borderColor: "#e5e7eb",
-                  ...Platform.select({
-                    ios: {
-                      shadowColor: "#000",
-                      shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: 0.1,
-                      shadowRadius: 4,
-                    },
-                    android: { elevation: 3 },
-                  }),
-                },
-                listView: {
-                  borderRadius: 12,
-                  marginTop: 4,
-                  backgroundColor: "white",
-                  position: "absolute",
-                  top: 48,
-                  ...Platform.select({
-                    ios: {
-                      shadowColor: "#000",
-                      shadowOffset: { width: 0, height: 4 },
-                      shadowOpacity: 0.15,
-                      shadowRadius: 8,
-                    },
-                    android: { elevation: 5 },
-                  }),
-                },
-                row: { padding: 12, minHeight: 48 },
-                description: { fontSize: 13 },
-                separator: { height: 1, backgroundColor: "#f3f4f6" },
-              }}
-              enablePoweredByContainer={false}
-              textInputProps={{
-                placeholderTextColor: "#9ca3af",
-                autoCorrect: false,
-                autoCapitalize: "none",
-                returnKeyType: "search",
-                onChangeText: (text: string) => setQuartierSearch(text),
-              }}
-              requestUrl={{
-                useOnPlatform: "all",
-                url: "https://maps.googleapis.com/maps/api",
-              }}
+            <PlaceSearchInput
+              onInteraction={markSearchInteraction}
+              onResolvingChange={setIsResolvingPlace}
+              onChangeText={setQuartierSearch}
+              onPlaceSelected={handlePlaceSelected}
             />
             {quartierSearch.trim().length > 0 &&
             filteredQuartiers.length > 0 ? (
@@ -747,7 +765,9 @@ const ShareRouteScreen = () => {
                 </Text>
               </View>
               <Text className="mt-1 text-sm font-semibold">
-                {pendingPoint?.address ?? "Aucun"}
+                {isResolvingPlace
+                  ? "Recherche de l'adresse…"
+                  : (pendingPoint?.address ?? "Aucun point sélectionné")}
               </Text>
             </View>
             <View className="flex-row gap-2 mt-3">
@@ -760,7 +780,7 @@ const ShareRouteScreen = () => {
               </Button>
               <Button
                 className="flex-1 rounded-xl"
-                disabled={!pendingPoint}
+                disabled={!pendingPoint || isResolvingPlace}
                 onPress={() => void confirmSelectedPoint()}
               >
                 <Text>Terminer</Text>
@@ -911,12 +931,41 @@ const ShareRouteScreen = () => {
                       </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
+                  {publishRestriction ? (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        selectedVehicle &&
+                        showPublishRestrictionSheet(
+                          publishRestriction,
+                          selectedVehicle.type,
+                        )
+                      }
+                      className="flex-row gap-2 items-start p-3 rounded-xl border border-amber-200 bg-amber-50"
+                    >
+                      <Ionicons
+                        name="alert-circle-outline"
+                        size={18}
+                        color="#b45309"
+                      />
+                      <View className="flex-1">
+                        <Text className="text-sm font-semibold text-amber-800">
+                          {publishRestriction.title}
+                        </Text>
+                        <Text className="mt-0.5 text-xs text-amber-700">
+                          {publishRestriction.message}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ) : null}
                   <Button
                     className="mt-2 rounded-xl"
-                    disabled={!canGoStep2}
-                    onPress={() => setStep(2)}
+                    disabled={!selectedVehicleId || isCheckingRequirements}
+                    onPress={() => void handleVehicleStepContinue()}
                   >
-                    <Text>Continuer</Text>
+                    <Text>
+                      {isCheckingRequirements ? "Vérification..." : "Continuer"}
+                    </Text>
                   </Button>
                 </CardContent>
               </Card>

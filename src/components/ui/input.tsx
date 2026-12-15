@@ -29,6 +29,7 @@ function Input({
         }),
         className,
       )}
+      maxFontSizeMultiplier={1.15}
       {...props}
     />
   );
