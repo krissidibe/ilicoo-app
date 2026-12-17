@@ -71,6 +71,8 @@ const EditProfileScreen = () => {
   const queryClient = useQueryClient();
 
   const { data: user, isLoading } = useQuery(getUser());
+  /** Numéro déjà renseigné (identifiant de connexion) : lecture seule. */
+  const phoneLocked = Boolean(user?.phoneNumber);
 
   const {
     control,
@@ -134,10 +136,16 @@ const EditProfileScreen = () => {
   const onSubmit = (data: EditProfileSchema): void => {
     mutation.mutate({
       name: data.name,
-      phoneNumber: data.phoneNumber,
-      phoneDialCode: data.phoneDialCode,
-      country: selectedCountry.code,
       gender: data.gender,
+      // Le numéro sert d'identifiant de connexion : une fois renseigné, il
+      // n'est plus modifiable.
+      ...(phoneLocked
+        ? {}
+        : {
+            phoneNumber: data.phoneNumber,
+            phoneDialCode: data.phoneDialCode,
+            country: selectedCountry.code,
+          }),
     });
   };
 
@@ -210,49 +218,62 @@ const EditProfileScreen = () => {
               <Label className="text-base">
                 Numéro de téléphone WhatsApp
               </Label>
-              <View className="flex-row gap-2">
-                <Controller
-                  name="phoneDialCode"
-                  control={control}
-                  render={({ field: { value } }) => (
-                    <TouchableOpacity
-                      onPress={() => countryCodeSheetRef.current?.open()}
-                      activeOpacity={0.8}
-                    >
-                      <Input
-                        onTouchStart={() =>
-                          countryCodeSheetRef.current?.open()
-                        }
-                        value={`${selectedCountry.flag} ${value}`}
-                        className={cn(
-                          "w-[120px]",
-                          errors.phoneDialCode && "border-red-500",
-                        )}
-                      />
-                    </TouchableOpacity>
-                  )}
-                />
-                <Controller
-                  name="phoneNumber"
-                  control={control}
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <Input
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      placeholder="Numéro de téléphone"
-                      keyboardType="phone-pad"
-                      autoCapitalize="none"
-                      autoComplete="tel"
-                      autoCorrect={false}
-                      value={value}
-                      className={cn(
-                        "flex-1 focus:border-primary",
-                        errors.phoneNumber && "border-red-500",
+              {phoneLocked ? (
+                <>
+                  <Input
+                    value={`${selectedCountry.flag} ${selectedCountry.dial} ${user.phoneNumber}`}
+                    editable={false}
+                    className="bg-muted/50 text-muted-foreground"
+                  />
+                  <Text className="text-xs text-muted-foreground">
+                    Le numéro ne peut pas être modifié
+                  </Text>
+                </>
+              ) : (
+                  <View className="flex-row gap-2">
+                    <Controller
+                      name="phoneDialCode"
+                      control={control}
+                      render={({ field: { value } }) => (
+                        <TouchableOpacity
+                          onPress={() => countryCodeSheetRef.current?.open()}
+                          activeOpacity={0.8}
+                        >
+                          <Input
+                            onTouchStart={() =>
+                              countryCodeSheetRef.current?.open()
+                            }
+                            value={`${selectedCountry.flag} ${value}`}
+                            className={cn(
+                              "w-[120px]",
+                              errors.phoneDialCode && "border-red-500",
+                            )}
+                          />
+                        </TouchableOpacity>
                       )}
                     />
-                  )}
-                />
-              </View>
+                    <Controller
+                      name="phoneNumber"
+                      control={control}
+                      render={({ field: { onChange, onBlur, value } }) => (
+                        <Input
+                          onBlur={onBlur}
+                          onChangeText={onChange}
+                          placeholder="Numéro de téléphone"
+                          keyboardType="phone-pad"
+                          autoCapitalize="none"
+                          autoComplete="tel"
+                          autoCorrect={false}
+                          value={value}
+                          className={cn(
+                            "flex-1 focus:border-primary",
+                            errors.phoneNumber && "border-red-500",
+                          )}
+                        />
+                      )}
+                    />
+                  </View>
+              )}
               {errors.phoneDialCode && (
                 <Text className="text-xs text-red-500">
                   {errors.phoneDialCode.message}
