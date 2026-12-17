@@ -146,7 +146,7 @@ const ReportPassengerScreen = () => {
         <ScrollView
           ref={scrollRef}
           className="flex-1"
-          contentContainerClassName="px-5 pt-4 pb-28"
+          contentContainerClassName="px-5 pt-4 pb-safe-offset-28"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -308,7 +308,7 @@ const ReportPassengerScreen = () => {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <View className="absolute right-0 bottom-0 left-0 px-5 pt-3 pb-5 bg-white border-t border-gray-200">
+      <View className="absolute right-0 bottom-0 left-0 px-5 pt-3 pb-safe-offset-5 bg-white border-t border-gray-200">
         {isRateMode ? (
           <Button
             className="rounded-xl"

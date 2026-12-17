@@ -17,6 +17,7 @@ import {
   tripPriceForVehicle,
 } from "@/src/lib/utils";
 import { searchRoutes } from "@/src/services/route.service";
+import { getUser } from "@/src/services/user.service";
 import { requestRoute } from "@/src/services/routePassenger.service";
 import type { RouteApi } from "@/src/types/api";
 import {
@@ -214,6 +215,11 @@ const SearchRouteScreen = () => {
     DEFAULT_SORT_CRITERIA,
   );
   const [sortModalVisible, setSortModalVisible] = React.useState(false);
+  /** Filtre « Uniquement les femmes » : proposé aux seules utilisatrices. */
+  const { data: currentUser } = useQuery(getUser());
+  const canFilterWomenOnly = currentUser?.gender === "female";
+  const [womenOnlyChecked, setWomenOnlyChecked] = React.useState(false);
+  const womenOnly = canFilterWomenOnly && womenOnlyChecked;
 
   const searchAtIso = React.useMemo(() => {
     if (!tripDateValue || !tripTimeValue) return null;
@@ -274,19 +280,24 @@ const SearchRouteScreen = () => {
     [routesList],
   );
 
-  const filteredDriversRoutes = useMemo(() => {
-    if (vehicleFilterTab === "all") return otherDriversRoutes;
-    if (vehicleFilterTab === "car") {
-      return otherDriversRoutes.filter((d) => d.vehicleType === "CAR");
-    }
-    return otherDriversRoutes.filter((d) => d.vehicleType === "MOTORCYCLE");
-  }, [otherDriversRoutes, vehicleFilterTab]);
-
   const routesById = useMemo(() => {
     const m = new Map<string, RouteApi>();
     for (const r of routesList) m.set(r.id, r);
     return m;
   }, [routesList]);
+
+  const filteredDriversRoutes = useMemo(() => {
+    const byGender = womenOnly
+      ? otherDriversRoutes.filter(
+          (d) => routesById.get(d.id)?.user?.gender === "female",
+        )
+      : otherDriversRoutes;
+    if (vehicleFilterTab === "all") return byGender;
+    if (vehicleFilterTab === "car") {
+      return byGender.filter((d) => d.vehicleType === "CAR");
+    }
+    return byGender.filter((d) => d.vehicleType === "MOTORCYCLE");
+  }, [otherDriversRoutes, routesById, vehicleFilterTab, womenOnly]);
 
   const sortedFilteredDriversRoutes = useMemo(() => {
     if (sortCriteria.length === 0) return filteredDriversRoutes;
@@ -323,11 +334,14 @@ const SearchRouteScreen = () => {
     return next;
   }, [filteredDriversRoutes, routesById, seats, sortCriteria]);
 
+  const isSortOrFilterActive =
+    womenOnly ||
+    (sortCriteria.length > 0 &&
+      !(sortCriteria.length === 1 && sortCriteria[0] === "pickup"));
+
   const toggleSortCriterion = React.useCallback((id: SortCriterion) => {
-    setSortCriteria((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      return [...prev, id];
-    });
+    // Choix unique (type radio) : un seul critère de tri à la fois.
+    setSortCriteria([id]);
   }, []);
 
   React.useEffect(() => {
@@ -537,6 +551,7 @@ const SearchRouteScreen = () => {
     setSelectedDriverId(null);
     setVehicleFilterTab("all");
     setSortCriteria(DEFAULT_SORT_CRITERIA);
+    setWomenOnlyChecked(false);
   };
 
   const applyPickerValue = React.useCallback(
@@ -1009,26 +1024,18 @@ const SearchRouteScreen = () => {
                   onPress={() => setSortModalVisible(true)}
                   className={cn(
                     "p-2.5 rounded-xl border",
-                    sortCriteria.length > 0 &&
-                      !(
-                        sortCriteria.length === 1 &&
-                        sortCriteria[0] === "pickup"
-                      )
+                    isSortOrFilterActive
                       ? "border-primary bg-primary/10"
                       : "border-slate-200 bg-white",
                   )}
                   accessibilityRole="button"
-                  accessibilityLabel="Trier les résultats"
+                  accessibilityLabel="Trier et filtrer les résultats"
                 >
                   <Ionicons
                     name="filter-outline"
                     size={22}
                     color={
-                      sortCriteria.length > 0 &&
-                      !(
-                        sortCriteria.length === 1 &&
-                        sortCriteria[0] === "pickup"
-                      )
+                      isSortOrFilterActive
                         ? "#6366f1"
                         : "#64748b"
                     }
@@ -1300,8 +1307,42 @@ const SearchRouteScreen = () => {
               <Text className="text-lg font-bold text-foreground">
                 Trier les résultats
               </Text>
-              <Text className="mt-1 mb-3 text-xs text-muted-foreground">
-                Cochez un ou plusieurs critères
+              {canFilterWomenOnly && (
+                <TouchableOpacity
+                  className={cn(
+                    "flex-row gap-3 items-center p-3 mt-3 rounded-xl border",
+                    womenOnly
+                      ? "border-primary bg-primary/10"
+                      : "border-slate-200 bg-white",
+                  )}
+                  onPress={() => setWomenOnlyChecked((current) => !current)}
+                  activeOpacity={0.75}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: womenOnly }}
+                >
+                  <Ionicons
+                    name={womenOnly ? "checkbox" : "square-outline"}
+                    size={24}
+                    color={womenOnly ? "#6366f1" : "#94a3b8"}
+                  />
+                  <View className="flex-1">
+                    <Text
+                      className={cn(
+                        "text-sm font-semibold",
+                        womenOnly ? "text-primary" : "text-foreground",
+                      )}
+                    >
+                      Uniquement les femmes
+                    </Text>
+                    <Text className="mt-0.5 text-xs text-muted-foreground">
+                      Afficher seulement les trajets proposés par des
+                      conductrices
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              )}
+              <Text className="mt-3 mb-3 text-xs text-muted-foreground">
+                Choisissez un critère de tri
               </Text>
               <ScrollView
                 className="max-h-80"
@@ -1318,9 +1359,11 @@ const SearchRouteScreen = () => {
                       )}
                       onPress={() => toggleSortCriterion(row.id)}
                       activeOpacity={0.75}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
                     >
                       <Ionicons
-                        name={active ? "checkbox" : "square-outline"}
+                        name={active ? "radio-button-on" : "radio-button-off"}
                         size={24}
                         color={active ? "#6366f1" : "#94a3b8"}
                       />
@@ -1347,6 +1390,7 @@ const SearchRouteScreen = () => {
                   className="flex-1 rounded-xl"
                   onPress={() => {
                     setSortCriteria(DEFAULT_SORT_CRITERIA);
+                    setWomenOnlyChecked(false);
                   }}
                 >
                   <Text>Réinitialiser</Text>
@@ -1470,7 +1514,7 @@ const SearchRouteScreen = () => {
           >
             <Ionicons name="locate-outline" size={20} color="#0f172a" />
           </TouchableOpacity>
-          <View className="absolute right-5 bottom-5 left-5 p-4 bg-white rounded-2xl border shadow-lg border-gray">
+          <View className="absolute right-5 bottom-5 mb-safe left-5 p-4 bg-white rounded-2xl border shadow-lg border-gray">
             <View className="p-3 rounded-xl border border-gray">
               <View className="flex-row gap-2 items-center">
                 <Ionicons name="location-outline" size={16} color="#6366f1" />

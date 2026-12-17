@@ -71,7 +71,7 @@ const AuthIndex = () => {
   };
 
   const handleSignInMethod = (
-    method: "google" | "apple" | "email" | "phone",
+    method: "google" | "apple" | "phone",
   ) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push({
@@ -124,7 +124,7 @@ const AuthIndex = () => {
       {/* Carte du bas */}
       <Animated.View
         entering={FadeInDown.delay(400).springify().damping(18).stiffness(100)}
-        className="gap-5 p-8 pt-8     min-h-[330px]"
+        className="gap-5 p-8 pt-8 pb-safe-offset-8 min-h-[330px]"
       >
         <Animated.View entering={FadeInUp.delay(500).duration(400)}>
           <Text className="text-2xl font-bold text-foreground">
@@ -184,23 +184,12 @@ const AuthIndex = () => {
             </Button>
             <Button
               size="lg"
-              variant="outline"
-              className="justify-center w-full"
-              onPress={() => handleSignInMethod("email")}
-            >
-              <Ionicons name="mail-outline" size={18} color="black" />
-              <Text className="text-base font-semibold">
-                Se connecter avec Email
-              </Text>
-            </Button>
-            <Button
-              size="lg"
               className="flex justify-center w-full"
               onPress={() => handleSignInMethod("phone")}
             >
               <Ionicons name="call-outline" size={18} color="white" />
               <Text className="text-base font-semibold text-primary-foreground">
-                Se connecter avec Téléphone
+                Se connecter avec le Numéro
               </Text>
             </Button>
             <Button

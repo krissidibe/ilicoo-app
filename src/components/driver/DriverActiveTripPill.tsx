@@ -1,13 +1,11 @@
 import { Text } from "@/src/components/ui/text";
+import { useTabBarHeight } from "@/src/hooks/useTabBarHeight";
 import { getMyRoutes } from "@/src/services/route.service";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import React from "react";
 import { TouchableOpacity, View } from "react-native";
-
-/** Hauteur de la barre d'onglets, voir `tabBarStyle` dans (tabs)/_layout.tsx. */
-const TAB_BAR_HEIGHT = 90;
 
 /**
  * Pastille « Trajet en cours » flottante, juste au-dessus de la barre d'onglets,
@@ -17,6 +15,7 @@ const TAB_BAR_HEIGHT = 90;
  * disposition, la pastille recouvrirait certains titres.)
  */
 export function DriverActiveTripPill() {
+  const { height: tabBarHeight } = useTabBarHeight();
   const { data: routesData } = useQuery({
     ...getMyRoutes(),
     refetchInterval: 5000,
@@ -32,7 +31,7 @@ export function DriverActiveTripPill() {
       pointerEvents="box-none"
       style={{
         position: "absolute",
-        bottom: TAB_BAR_HEIGHT + 12,
+        bottom: tabBarHeight + 12,
         left: 0,
         right: 0,
         alignItems: "center",

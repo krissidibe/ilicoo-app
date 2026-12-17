@@ -9,6 +9,7 @@ import {
   AvatarWithVerifiedOutline,
   VerifiedBadge,
 } from "@/src/components/VerifiedBadge";
+import { displayEmail } from "@/src/lib/account";
 import { authClient } from "@/src/lib/auth-client";
 import { resolvePublicAssetUrl } from "@/src/lib/public-asset-url";
 import { getUserRatings } from "@/src/services/rating.service";
@@ -196,7 +197,7 @@ const Setting = () => {
                 </View>
               </View>
 
-              <View className="px-5 py-4 bg-white">
+              <View className="hidden px-5 py-4 bg-white">
                 <View className="flex-row gap-2 items-start mb-4">
                   <View className="justify-center items-center mt-0.5 rounded-lg size-8 bg-primary/10">
                     <Ionicons name="mail-outline" size={16} color="#6366f1" />
@@ -209,7 +210,7 @@ const Setting = () => {
                       className="mt-0.5 text-sm text-foreground"
                       numberOfLines={2}
                     >
-                      {user?.email ?? "—"}
+                      {displayEmail(user?.email) ?? "Non renseigné"}
                     </Text>
                   </View>
                 </View>
@@ -233,7 +234,7 @@ const Setting = () => {
               <SettingItem
                 icon="person-circle-outline"
                 title="Informations personnelles"
-                subtitle="Nom, email, téléphone"
+                subtitle="Nom, téléphone, genre"
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   router.push("/(stack)/edit-profile" as any);

@@ -2,10 +2,12 @@ import { DriverActiveTripPill } from "@/src/components/driver/DriverActiveTripPi
 import { DriverEndTripConfirmModal } from "@/src/components/driver/DriverEndTripConfirmModal";
 import { DriverTripGateOverlay } from "@/src/components/driver/DriverTripGateOverlay";
 import { PassengerEndTripConfirmModal } from "@/src/components/passenger/PassengerEndTripConfirmModal";
+import { useTabBarHeight } from "@/src/hooks/useTabBarHeight";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
-const _layout = () => {
+const TabsLayout = () => {
+  const { height: tabBarHeight, bottomInset } = useTabBarHeight();
   return (
     <>
       <Tabs
@@ -19,7 +21,10 @@ const _layout = () => {
           tabBarAllowFontScaling: false,
           tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
           tabBarStyle: {
-            height: 90,
+            // Hauteur = contenu + zone système : sur Android la barre de
+            // navigation (3 boutons / gestes) ne recouvre plus les libellés.
+            height: tabBarHeight,
+            paddingBottom: bottomInset,
             backgroundColor: "#FFFFFF",
             paddingTop: 5,
           },
@@ -70,4 +75,4 @@ const _layout = () => {
   );
 };
 
-export default _layout;
+export default TabsLayout;

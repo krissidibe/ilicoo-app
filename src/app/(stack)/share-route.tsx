@@ -756,7 +756,7 @@ const ShareRouteScreen = () => {
           >
             <Ionicons name="locate-outline" size={20} color="#0f172a" />
           </TouchableOpacity>
-          <View className="absolute right-5 bottom-5 left-5 p-4 bg-white rounded-2xl border shadow-lg border-gray">
+          <View className="absolute right-5 bottom-5 mb-safe left-5 p-4 bg-white rounded-2xl border shadow-lg border-gray">
             <View className="p-3 rounded-xl border border-gray">
               <View className="flex-row gap-2 items-center">
                 <Ionicons name="location-outline" size={16} color="#6366f1" />
@@ -1375,7 +1375,7 @@ const ShareRouteScreen = () => {
             </Animated.View>
           </ScrollView>
 
-          <View className="px-5 pt-3 border-t border-gray-200 pb-safe bg-background">
+          <View className="px-5 pt-3 border-t border-gray-200 pb-safe-offset-3 bg-background">
             <View className="flex-row gap-2">
               <Button
                 variant="outline"

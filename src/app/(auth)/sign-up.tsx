@@ -1,33 +1,42 @@
+import { LegalDocumentModal } from "@/src/components/auth/LegalDocumentModal";
+import { OtpInput } from "@/src/components/auth/OtpInput";
+import { PasswordField } from "@/src/components/auth/PasswordField";
+import { PhoneNumberField } from "@/src/components/auth/PhoneNumberField";
 import { Button } from "@/src/components/ui/button";
 import { Checkbox } from "@/src/components/ui/checkbox";
 import { Input } from "@/src/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  type Option,
-} from "@/src/components/ui/select";
+import { Label } from "@/src/components/ui/label";
 import { Text } from "@/src/components/ui/text";
-import CountryCodeSheet, {
-  type CountryCodeSheetRef,
-} from "@/src/data/countryCodeSheet";
-import { countryCodes, type CountryCode } from "@/src/data/countryCodes";
+import {
+  PRIVACY_DOCUMENT,
+  TERMS_DOCUMENT,
+  type LegalDocument,
+} from "@/src/data/legalContent";
+import {
+  formatLocalPhone,
+  isValidLocalPhone,
+  PHONE_COUNTRY,
+} from "@/src/data/phoneCountry";
 import { authClient } from "@/src/lib/auth-client";
+import {
+  APPLE_UNAVAILABLE_MESSAGE,
+  signInWithGoogle,
+} from "@/src/lib/social-auth";
 import { cn } from "@/src/lib/utils";
-import { updateProfile } from "@/src/services/user.service";
+import {
+  sendPhoneOtp,
+  signUpWithPhone,
+  verifyPhoneOtp,
+} from "@/src/services/phoneAuth.service";
 import { useAuthStore } from "@/src/store/auth.store";
 import { Ionicons } from "@expo/vector-icons";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Label } from "@/src/components/ui/label";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -35,721 +44,721 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import { z } from "zod";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const DEFAULT_OTP_CODE = "1234";
-const OTP_DURATION_SECONDS = 30;
+const MIN_PASSWORD_LENGTH = 8;
 
-const profileFieldsSchema = z.object({
-  name: z.string().min(2, { message: "Le nom et prénom est requis" }).max(50, {
-    message: "Le nom et prénom ne doit pas dépasser 50 caractères",
-  }),
-  phoneDialCode: z
-    .string()
-    .min(1, { message: "Le code de pays est requis" })
-    .max(5, {
-      message: "Le code pays est invalide",
-    }),
-  phoneNumber: z.string().regex(/^\d{8,15}$/, {
-    message: "Le numéro de téléphone doit contenir entre 8 et 15 chiffres",
-  }),
-  gender: z.enum(["male", "female"], {
-    message: "Le genre est requis",
-  }),
-});
+type Step = "method" | "info" | "otp" | "password" | "legal";
+type Gender = "male" | "female";
 
-const legalAcceptanceSchema = z.object({
-  acceptTerms: z.boolean().refine((value) => value, {
-    message: "Vous devez accepter les conditions générales d'utilisation",
-  }),
-  acceptPrivacy: z.boolean().refine((value) => value, {
-    message: "Vous devez accepter la politique de confidentialité",
-  }),
-});
+/** Étapes de l'inscription par numéro, dans l'ordre. */
+const PHONE_STEPS: Exclude<Step, "method">[] = [
+  "info",
+  "otp",
+  "password",
+  "legal",
+];
 
-const signUpSchema = profileFieldsSchema
-  .extend({
-    email: z.email({ message: "Email invalide" }),
-    password: z
-      .string()
-      .min(6, {
-        message: "Le mot de passe doit contenir au moins 6 caractères",
-      }),
-  })
-  .merge(legalAcceptanceSchema);
+const STEP_COPY: Record<Step, { title: string; subtitle: string }> = {
+  method: {
+    title: "Créer un compte",
+    subtitle: "Rejoignez notre communauté et commencez à partager vos trajets.",
+  },
+  info: {
+    title: "Vos informations",
+    subtitle: "Dites-nous qui vous êtes pour créer votre compte.",
+  },
+  otp: {
+    title: "Vérification du numéro",
+    subtitle: "",
+  },
+  password: {
+    title: "Créez votre mot de passe",
+    subtitle: "Il vous servira à vous connecter avec votre numéro.",
+  },
+  legal: {
+    title: "Conditions et confidentialité",
+    subtitle: "Dernière étape avant de commencer à voyager.",
+  },
+};
 
-type ProfileFieldsData = z.infer<typeof profileFieldsSchema>;
-type SignUpSchema = z.infer<typeof signUpSchema>;
-type SignUpStep = "method" | "form" | "otp";
-type SignUpMethod = "google" | "apple" | "email";
+const GENDER_OPTIONS: { value: Gender; label: string; icon: "man" | "woman" }[] =
+  [
+    { value: "male", label: "Homme", icon: "man" },
+    { value: "female", label: "Femme", icon: "woman" },
+  ];
+
+const errorMessage = (error: unknown, fallback: string): string =>
+  error instanceof Error && error.message ? error.message : fallback;
 
 const SignUp = () => {
-  const defaultCountry: CountryCode = useMemo(
-    () =>
-      countryCodes.find((country) => country.code === "ML") ?? countryCodes[0],
-    [],
-  );
-  const countryCodeSheetRef = useRef<CountryCodeSheetRef>(null);
-  const [step, setStep] = useState<SignUpStep>("method");
-  const [method, setMethod] = useState<SignUpMethod | null>(null);
-  const [otpValue, setOtpValue] = useState<string>("");
-  const [otpTimer, setOtpTimer] = useState<number>(OTP_DURATION_SECONDS);
-  const [otpMessage, setOtpMessage] = useState<string>("");
-  const [socialError, setSocialError] = useState<string>("");
+  const [step, setStep] = useState<Step>("method");
+  const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [selectedCountry, setSelectedCountry] =
-    useState<CountryCode>(defaultCountry);
-  const [submittedData, setSubmittedData] = useState<
-    SignUpSchema | ProfileFieldsData | null
-  >(null);
+  const [error, setError] = useState("");
 
-  const {
-    control,
-    handleSubmit,
-    setValue,
-    trigger,
-    getValues,
-    formState: { errors },
-  } = useForm<SignUpSchema>({
-    resolver: zodResolver(signUpSchema),
-    defaultValues: {
-      email: "",
-      name: "",
-      phoneDialCode: defaultCountry.dial,
-      phoneNumber: "",
-      gender: "male",
-      password: "",
-      acceptTerms: false,
-      acceptPrivacy: false,
-    },
-  });
+  // Étape 1 — informations
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [gender, setGender] = useState<Gender | null>(null);
+  const [infoErrors, setInfoErrors] = useState<{
+    name?: string;
+    phone?: string;
+    gender?: string;
+  }>({});
+
+  // Étape 2 — OTP
+  const [otp, setOtp] = useState("");
+  const [codeLength, setCodeLength] = useState(4);
+  const [resendIn, setResendIn] = useState(0);
+  /** Numéro pour lequel un code est en cours de validité. */
+  const [otpSentPhone, setOtpSentPhone] = useState<string | null>(null);
+  /** Preuve de vérification renvoyée par le serveur, liée à `verifiedPhone`. */
+  const [verificationToken, setVerificationToken] = useState<string | null>(
+    null,
+  );
+  const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
+
+  // Étape 3 — mot de passe
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordErrors, setPasswordErrors] = useState<{
+    password?: string;
+    confirm?: string;
+  }>({});
+
+  // Étape 4 — conditions
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+  const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(
+    null,
+  );
+
+  const busy = loading || googleLoading;
+  const stepIndex = PHONE_STEPS.indexOf(step as Exclude<Step, "method">);
+
+  const goToStep = useCallback((next: Step) => {
+    setError("");
+    setStep(next);
+  }, []);
+
+  const goBack = useCallback(() => {
+    if (step === "method") {
+      router.back();
+      return;
+    }
+    // Depuis le mot de passe on revient aux informations : le numéro est déjà
+    // vérifié, repasser par l'OTP n'aurait pas de sens.
+    const previous: Record<Exclude<Step, "method">, Step> = {
+      info: "method",
+      otp: "info",
+      password: "info",
+      legal: "password",
+    };
+    goToStep(previous[step]);
+  }, [goToStep, step]);
 
   useEffect(() => {
-    if (step !== "otp" || otpTimer <= 0) {
+    if (step === "method") {
       return;
     }
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        goBack();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [goBack, step]);
 
+  useEffect(() => {
+    if (resendIn <= 0) {
+      return;
+    }
     const timeoutId = setTimeout(() => {
-      setOtpTimer((currentTimer) => Math.max(0, currentTimer - 1));
+      setResendIn((current) => Math.max(0, current - 1));
     }, 1000);
-
     return () => clearTimeout(timeoutId);
-  }, [step, otpTimer]);
+  }, [resendIn]);
 
-  const onSubmit = (data: SignUpSchema): void => {
-    setSubmittedData(data);
-    setOtpMessage("");
-    setOtpValue("");
-    setOtpTimer(OTP_DURATION_SECONDS);
-    setStep("otp");
+  const enterApp = (): void => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    useAuthStore.getState().triggerAuthRefresh();
+    router.replace("/(tabs)" as any);
   };
 
-  const handleMethodSelection = (
-    selectedMethod: Exclude<SignUpMethod, "google">,
-  ): void => {
-    setSocialError("");
-    if (selectedMethod === "email") {
-      setMethod("email");
-      setStep("form");
-      return;
-    }
-    if (selectedMethod === "apple") {
-      setMethod("apple");
-      setSocialError(
-        "Inscription Apple : configurez Sign in with Apple et le provider dans Better Auth.",
-      );
-      return;
-    }
-  };
-
-  const handleGoogleSignUp = async (): Promise<void> => {
-    setSocialError("");
+  const handleGoogle = async (): Promise<void> => {
+    setError("");
     setGoogleLoading(true);
     try {
-      const response = await authClient.signIn.social({
-        provider: "google",
-        callbackURL: "/(auth)/sign-up",
-      });
-      if (response.error) {
-        setSocialError(
-          response.error.message ?? "Erreur lors de l'inscription avec Google",
-        );
-        return;
-      }
-      const session = await authClient.getSession();
-      if (session.error || !session.data?.user) {
-        setSocialError("Connexion annulée ou session introuvable.");
-        return;
-      }
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      useAuthStore.getState().triggerAuthRefresh();
-      const user = session.data.user;
-      setMethod("google");
-      setValue("name", typeof user.name === "string" ? user.name : "", {
-        shouldDirty: true,
-      });
-      setValue("email", typeof user.email === "string" ? user.email : "");
-      setStep("form");
+      await signInWithGoogle();
+      enterApp();
     } catch (e) {
-      setSocialError(
-        e instanceof Error
-          ? e.message
-          : "Erreur inattendue lors de l'inscription.",
-      );
+      setError(errorMessage(e, "Erreur inattendue lors de l'inscription."));
     } finally {
       setGoogleLoading(false);
     }
   };
 
-  const onGoogleProfileContinue = (): void => {
-    const raw = {
-      name: getValues("name"),
-      phoneDialCode: getValues("phoneDialCode"),
-      phoneNumber: getValues("phoneNumber"),
-      gender: getValues("gender"),
-      acceptTerms: getValues("acceptTerms"),
-      acceptPrivacy: getValues("acceptPrivacy"),
-    };
-    const parsed = profileFieldsSchema
-      .merge(legalAcceptanceSchema)
-      .safeParse(raw);
-    if (!parsed.success) {
-      void trigger([
-        "name",
-        "phoneNumber",
-        "phoneDialCode",
-        "gender",
-        "acceptTerms",
-        "acceptPrivacy",
-      ]);
-      return;
+  const requestOtp = async (): Promise<boolean> => {
+    setError("");
+    setLoading(true);
+    try {
+      const result = await sendPhoneOtp(phone);
+      setCodeLength(result.codeLength);
+      setResendIn(result.resendInSeconds);
+      setOtpSentPhone(phone);
+      setOtp("");
+      setVerificationToken(null);
+      setVerifiedPhone(null);
+      return true;
+    } catch (e) {
+      setError(errorMessage(e, "Impossible d'envoyer le code."));
+      return false;
+    } finally {
+      setLoading(false);
     }
-    setSubmittedData(parsed.data);
-    setOtpMessage("");
-    setOtpValue("");
-    setOtpTimer(OTP_DURATION_SECONDS);
-    setStep("otp");
   };
 
-  const handleChangeMethodFromForm = async (): Promise<void> => {
-    if (method === "google") {
-      await authClient.signOut();
-      useAuthStore.getState().triggerAuthRefresh();
+  const handleInfoContinue = async (): Promise<void> => {
+    const trimmedName = name.trim();
+    const nextErrors: typeof infoErrors = {};
+    if (trimmedName.length < 2) {
+      nextErrors.name = "Le nom et prénom est requis";
+    } else if (trimmedName.length > 50) {
+      nextErrors.name = "Le nom et prénom ne doit pas dépasser 50 caractères";
     }
-    setMethod(null);
-    setSubmittedData(null);
-    setStep("method");
-  };
-
-  const handleCountrySelect = (country: CountryCode): void => {
-    setSelectedCountry(country);
-    setValue("phoneDialCode", country.dial, {
-      shouldDirty: true,
-      shouldValidate: true,
-      shouldTouch: true,
-    });
-  };
-
-  const handleGenderChange = (option: Option): void => {
-    const value = option?.value;
-    if (value !== "male" && value !== "female") {
-      return;
+    if (!isValidLocalPhone(phone)) {
+      nextErrors.phone = `Le numéro doit contenir ${PHONE_COUNTRY.digits} chiffres`;
     }
-    setValue("gender", value, {
-      shouldDirty: true,
-      shouldValidate: true,
-      shouldTouch: true,
-    });
-    void trigger("gender");
-  };
-
-  const handleVerifyOtp = async (): Promise<void> => {
-    if (otpTimer <= 0) {
-      setOtpMessage("Le code a expiré. Renvoyez un code OTP.");
-      return;
+    if (!gender) {
+      nextErrors.gender = "Le genre est requis";
     }
-    if (otpValue !== DEFAULT_OTP_CODE) {
-      setOtpMessage("Code OTP incorrect.");
+    setInfoErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
       return;
     }
 
-    if (method === "google") {
-      const profile = submittedData as ProfileFieldsData | null;
-      if (!profile) {
-        setOtpMessage("Données manquantes. Recommencez l’étape précédente.");
+    // Numéro déjà vérifié (retour en arrière) : pas de nouvel OTP.
+    if (verificationToken && verifiedPhone === phone) {
+      goToStep("password");
+      return;
+    }
+    // Un code vient d'être envoyé à ce numéro : on y retourne sans renvoyer.
+    if (otpSentPhone === phone && resendIn > 0) {
+      goToStep("otp");
+      return;
+    }
+    if (await requestOtp()) {
+      setStep("otp");
+    }
+  };
+
+  const handleVerifyOtp = async (code: string): Promise<void> => {
+    if (code.length !== codeLength || loading) {
+      return;
+    }
+    setError("");
+    setLoading(true);
+    try {
+      const token = await verifyPhoneOtp(phone, code);
+      setVerificationToken(token);
+      setVerifiedPhone(phone);
+      setOtpSentPhone(null);
+      setResendIn(0);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setStep("password");
+    } catch (e) {
+      setOtp("");
+      setError(errorMessage(e, "Code incorrect."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOtpChange = (value: string): void => {
+    setOtp(value);
+    if (error) {
+      setError("");
+    }
+    if (value.length === codeLength) {
+      void handleVerifyOtp(value);
+    }
+  };
+
+  const handlePasswordContinue = (): void => {
+    const nextErrors: typeof passwordErrors = {};
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      nextErrors.password = `Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères`;
+    }
+    if (confirmPassword !== password) {
+      nextErrors.confirm = "Les mots de passe ne correspondent pas";
+    }
+    setPasswordErrors(nextErrors);
+    if (Object.keys(nextErrors).length === 0) {
+      goToStep("legal");
+    }
+  };
+
+  const handleCreateAccount = async (): Promise<void> => {
+    if (!acceptTerms || !acceptPrivacy) {
+      setError(
+        "Vous devez accepter les conditions d'utilisation et la politique de confidentialité.",
+      );
+      return;
+    }
+    if (!verificationToken || !gender) {
+      setError("La vérification du numéro a expiré. Recommencez l'inscription.");
+      return;
+    }
+    setError("");
+    setLoading(true);
+    try {
+      await signUpWithPhone({
+        verificationToken,
+        name: name.trim(),
+        gender,
+        password,
+        acceptTerms,
+        acceptPrivacy,
+      });
+      const session = await authClient.getSession();
+      if (session.error || !session.data?.user) {
+        setError(
+          "Compte créé, mais la session est introuvable. Connectez-vous avec votre numéro.",
+        );
         return;
       }
-      try {
-        await updateProfile({
-          name: profile.name,
-          phoneNumber: profile.phoneNumber,
-          phoneDialCode: profile.phoneDialCode,
-          country: selectedCountry.code,
-          gender: profile.gender,
-        });
-        setOtpMessage("OTP validé avec succès.");
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        useAuthStore.getState().triggerAuthRefresh();
-        router.replace("/(tabs)" as any);
-      } catch (e) {
-        setOtpMessage(
-          e instanceof Error ? e.message : "Erreur lors de l’enregistrement.",
-        );
-      }
-      return;
+      enterApp();
+    } catch (e) {
+      setError(errorMessage(e, "Erreur lors de la création du compte."));
+    } finally {
+      setLoading(false);
     }
-
-    const data = submittedData as SignUpSchema | null;
-    if (!data) {
-      setOtpMessage("Données manquantes. Recommencez l’étape précédente.");
-      return;
-    }
-    const response = await authClient.signUp.email({
-      email: data.email,
-      name: data.name,
-      phoneNumber: data.phoneNumber,
-      phoneDialCode: data.phoneDialCode,
-      gender: data.gender,
-      country: selectedCountry.code,
-      password: data.password,
-    });
-    if (response?.error) {
-      setOtpMessage(response.error.message ?? "Erreur lors de l'inscription");
-      return;
-    }
-    setOtpMessage("OTP validé avec succès.");
-    useAuthStore.getState().triggerAuthRefresh();
-    router.replace("/(tabs)" as any);
   };
+
+  const copy = STEP_COPY[step];
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      className="flex-1"
+      className="flex-1 bg-background"
     >
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <View className="flex-1 px-5 pb-8 bg-background pt-safe">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerClassName="grow px-5 pt-safe-offset-2 pb-safe-offset-8"
+      >
+        <View className="flex-row justify-between items-center">
           <TouchableOpacity
-            className="flex-row gap-2 items-center"
-            onPress={() => router.back()}
+            className="flex-row gap-1 items-center py-2 pr-3"
+            onPress={goBack}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Retour"
           >
-            <Ionicons name="chevron-back" size={24} color="black" />{" "}
+            <Ionicons name="chevron-back" size={24} color="black" />
             <Text className="text-base font-semibold">Retour</Text>
           </TouchableOpacity>
-          <Animated.View
-            entering={FadeInDown.delay(200).springify()}
-            className="mt-0"
-          >
-            <Text variant="h2" className="mt-5 font-bold">
-              Créer un compte
+          {step !== "method" && (
+            <Text className="text-sm font-semibold text-muted-foreground">
+              Étape {stepIndex + 1} sur {PHONE_STEPS.length}
             </Text>
-            <Text className="mt-4 text-base text-muted-foreground">
-              Rejoignez notre communauté et commencez à partager vos trajets.
-            </Text>
-          </Animated.View>
-
-          {step === "method" && (
-            <Animated.View
-              entering={FadeInDown.delay(240).springify()}
-              className="gap-4 mt-8"
-            >
-              <Button
-                size="lg"
-                variant="outline"
-                className="justify-center mt-20 mb-3 w-full"
-                disabled={googleLoading}
-                onPress={() => void handleGoogleSignUp()}
-              >
-                {googleLoading ? (
-                  <ActivityIndicator color="#EA4335" />
-                ) : (
-                  <Ionicons name="logo-google" size={18} color="#EA4335" />
-                )}
-                <Text className="text-base font-semibold">
-                  Continuer avec Google
-                </Text>
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="justify-center mb-3 w-full bg-black"
-                disabled={googleLoading}
-                onPress={() => handleMethodSelection("apple")}
-              >
-                <Ionicons name="logo-apple" size={18} color="white" />
-                <Text className="text-base font-semibold text-white">
-                  Continuer avec Apple
-                </Text>
-              </Button>
-              <Button
-                size="lg"
-                className="justify-center mb-3 w-full"
-                disabled={googleLoading}
-                onPress={() => handleMethodSelection("email")}
-              >
-                <Ionicons name="mail-outline" size={18} color="white" />
-                <Text className="text-base font-semibold text-primary-foreground">
-                  Continuer avec Email
-                </Text>
-              </Button>
-              {socialError.length > 0 && (
-                <Text className="text-sm text-red-500">{socialError}</Text>
-              )}
-            </Animated.View>
-          )}
-
-          {step === "form" && (
-            <Animated.View
-              entering={FadeInDown.delay(260).springify()}
-              className="gap-5 mt-6"
-            >
-              <View className="flex-row justify-between items-center mb-0">
-                <Text className="text-base font-semibold">
-                  {method === "google" ? "Numéro WhatsApp et profil" : ""}
-                </Text>
-                {/* <TouchableOpacity
-                  onPress={() => void handleChangeMethodFromForm()}
-                >
-                  <Text className="text-sm text-primary">Changer de type</Text>
-                </TouchableOpacity> */}
-              </View>
-
-              {method === "email" && (
-                <View className="gap-2 items-start">
-                  <Label className="text-base">Email</Label>
-                  <Controller
-                    name="email"
-                    control={control}
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <Input
-                        onBlur={onBlur}
-                        onChangeText={onChange}
-                        placeholder="Email"
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoComplete="email"
-                        autoCorrect={false}
-                        value={value}
-                        className={cn(
-                          "focus:border-primary",
-                          errors.email && "border-red-500",
-                        )}
-                      />
-                    )}
-                  />
-                  {errors.email && (
-                    <Text className="text-xs text-red-500">
-                      {errors.email.message}
-                    </Text>
-                  )}
-                </View>
-              )}
-
-              {method === "email" && (
-                <View className="gap-2 items-start">
-                  <Label className="text-base">Mot de passe</Label>
-                  <View className="relative w-full">
-                    <Controller
-                      name="password"
-                      control={control}
-                      render={({ field: { onChange, onBlur, value } }) => (
-                        <Input
-                          onBlur={onBlur}
-                          onChangeText={onChange}
-                          placeholder="Mot de passe"
-                          secureTextEntry={!showPassword}
-                          autoCapitalize="none"
-                          autoComplete="password-new"
-                          value={value}
-                          className={cn(
-                            "w-full pr-12 focus:border-primary",
-                            errors.password && "border-red-500",
-                          )}
-                        />
-                      )}
-                    />
-                    <TouchableOpacity
-                      className="absolute top-0 right-3 bottom-0 justify-center"
-                      onPress={() => setShowPassword((current) => !current)}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        showPassword
-                          ? "Masquer le mot de passe"
-                          : "Afficher le mot de passe"
-                      }
-                    >
-                      <Ionicons
-                        name={showPassword ? "eye-off-outline" : "eye-outline"}
-                        size={20}
-                        color="#64748b"
-                      />
-                    </TouchableOpacity>
-                  </View>
-                  {errors.password && (
-                    <Text className="text-xs text-red-500">
-                      {errors.password.message}
-                    </Text>
-                  )}
-                </View>
-              )}
-
-              <View className="gap-2 items-start">
-                <Label className="text-base">Nom et prénom</Label>
-                <Controller
-                  name="name"
-                  control={control}
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <Input
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      placeholder="Nom et prénom"
-                      autoCapitalize="words"
-                      autoComplete="name"
-                      value={value}
-                      className={cn(
-                        "focus:border-primary",
-                        errors.name && "border-red-500",
-                      )}
-                    />
-                  )}
-                />
-                {errors.name && (
-                  <Text className="text-xs text-red-500">
-                    {errors.name.message}
-                  </Text>
-                )}
-              </View>
-
-              <View className="gap-2 items-start">
-                <Label className="text-base">
-                  Numéro de téléphone WhatsApp
-                </Label>
-                <View className="flex-row gap-2">
-                  <Controller
-                    name="phoneDialCode"
-                    control={control}
-                    render={({ field: { value } }) => (
-                      <TouchableOpacity
-                        onPress={() => countryCodeSheetRef.current?.open()}
-                        activeOpacity={0.8}
-                      >
-                        <Input
-                          onTouchStart={() =>
-                            countryCodeSheetRef.current?.open()
-                          }
-                          value={`${selectedCountry.flag} ${value}`}
-                          className={cn(
-                            "w-[120px]",
-                            errors.phoneDialCode && "border-red-500",
-                          )}
-                        />
-                      </TouchableOpacity>
-                    )}
-                  />
-                  <Controller
-                    name="phoneNumber"
-                    control={control}
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <Input
-                        onBlur={onBlur}
-                        onChangeText={(text) =>
-                          onChange(text.replace(/\s+/g, ""))
-                        }
-                        placeholder="Numéro de téléphone"
-                        keyboardType="phone-pad"
-                        autoCapitalize="none"
-                        autoComplete="tel"
-                        autoCorrect={false}
-                        value={value}
-                        className={cn(
-                          "flex-1 focus:border-primary",
-                          errors.phoneNumber && "border-red-500",
-                        )}
-                      />
-                    )}
-                  />
-                </View>
-                {errors.phoneDialCode && (
-                  <Text className="text-xs text-red-500">
-                    {errors.phoneDialCode.message}
-                  </Text>
-                )}
-                {errors.phoneNumber && (
-                  <Text className="text-xs text-red-500">
-                    {errors.phoneNumber.message}
-                  </Text>
-                )}
-              </View>
-
-              <View className="gap-2 items-start">
-                <Label className="text-base">Genre</Label>
-                <Select className="w-full" onValueChange={handleGenderChange}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Votre genre" />
-                  </SelectTrigger>
-                  <SelectContent className="mt-2 w-[91%]">
-                    <SelectItem label="Homme" value="male" />
-                    <SelectItem label="Femme" value="female" />
-                  </SelectContent>
-                </Select>
-                {errors.gender && (
-                  <Text className="text-xs text-red-500">
-                    {errors.gender.message}
-                  </Text>
-                )}
-              </View>
-
-              <View className="gap-3">
-                <Controller
-                  name="acceptTerms"
-                  control={control}
-                  render={({ field: { onChange, value } }) => (
-                    <View className="flex-row gap-3 items-start">
-                      <Checkbox
-                        checked={value}
-                        onCheckedChange={(checked) => onChange(checked === true)}
-                        className="mt-0.5"
-                      />
-                      <Text className="flex-1 text-sm leading-5 text-foreground">
-                        J&apos;accepte les{" "}
-                        <Text
-                          className="font-semibold underline text-primary"
-                          onPress={() =>
-                            router.push("/(stack)/terms" as any)
-                          }
-                        >
-                          conditions générales d&apos;utilisation
-                        </Text>
-                      </Text>
-                    </View>
-                  )}
-                />
-                {errors.acceptTerms && (
-                  <Text className="text-xs text-red-500">
-                    {errors.acceptTerms.message}
-                  </Text>
-                )}
-
-                <Controller
-                  name="acceptPrivacy"
-                  control={control}
-                  render={({ field: { onChange, value } }) => (
-                    <View className="flex-row gap-3 items-start">
-                      <Checkbox
-                        checked={value}
-                        onCheckedChange={(checked) => onChange(checked === true)}
-                        className="mt-0.5"
-                      />
-                      <Text className="flex-1 text-sm leading-5 text-foreground">
-                        J&apos;accepte la{" "}
-                        <Text
-                          className="font-semibold underline text-primary"
-                          onPress={() =>
-                            router.push("/(stack)/privacy" as any)
-                          }
-                        >
-                          politique de confidentialité
-                        </Text>
-                      </Text>
-                    </View>
-                  )}
-                />
-                {errors.acceptPrivacy && (
-                  <Text className="text-xs text-red-500">
-                    {errors.acceptPrivacy.message}
-                  </Text>
-                )}
-              </View>
-
-              <Button
-                onPress={
-                  method === "google"
-                    ? () => onGoogleProfileContinue()
-                    : () => void handleSubmit(onSubmit)()
-                }
-                size="lg"
-                className="mt-6 w-full"
-              >
-                <Text className="text-base font-bold text-primary-foreground">
-                  {method === "google"
-                    ? "Continuer vers la vérification OTP"
-                    : "Créer un compte"}
-                </Text>
-              </Button>
-            </Animated.View>
-          )}
-
-          {step === "otp" && (
-            <Animated.View
-              entering={FadeInDown.delay(260).springify()}
-              className="gap-4 p-4 mt-8 rounded-2xl border border-border"
-            >
-              <Text className="text-base font-semibold">Vérification OTP</Text>
-              <Text className="text-sm text-muted-foreground">
-                {method === "google"
-                  ? "Entrez le code de vérification pour confirmer votre numéro (démo : 1234)."
-                  : `Un code OTP a été envoyé à ${submittedData?.phoneDialCode} ${submittedData?.phoneNumber}.`}
-              </Text>
-
-              <View className="gap-2 items-start">
-                <Label className="text-base">Code OTP</Label>
-                <Input
-                  value={otpValue}
-                  onChangeText={setOtpValue}
-                  maxLength={4}
-                  keyboardType="number-pad"
-                  placeholder="Entrez le code OTP"
-                  className="focus:border-primary"
-                />
-              </View>
-              <Text
-                className={cn(
-                  "text-sm font-medium",
-                  otpTimer === 0 ? "text-red-500" : "text-primary",
-                )}
-              >
-                Temps restant : {otpTimer}s
-              </Text>
-              <View className="flex-row gap-3">
-                <Button className="flex-1" onPress={handleVerifyOtp}>
-                  <Text className="font-semibold text-primary-foreground">
-                    Vérifier
-                  </Text>
-                </Button>
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onPress={() => {
-                    setOtpTimer(OTP_DURATION_SECONDS);
-                    setOtpValue("");
-                    setOtpMessage("");
-                  }}
-                >
-                  <Text className="font-semibold">Renvoyer</Text>
-                </Button>
-              </View>
-              {otpMessage.length > 0 && (
-                <Text
-                  className={cn(
-                    "text-sm",
-                    otpMessage.includes("succès")
-                      ? "text-green-600"
-                      : "text-red-500",
-                  )}
-                >
-                  {otpMessage}
-                </Text>
-              )}
-            </Animated.View>
           )}
         </View>
+
+        {step !== "method" && (
+          <View
+            className="flex-row gap-1.5 mt-3"
+            accessibilityRole="progressbar"
+            accessibilityValue={{
+              min: 1,
+              max: PHONE_STEPS.length,
+              now: stepIndex + 1,
+            }}
+          >
+            {PHONE_STEPS.map((item, index) => (
+              <View
+                key={item}
+                className={cn(
+                  "flex-1 h-1.5 rounded-full",
+                  index <= stepIndex ? "bg-primary" : "bg-primary/15",
+                )}
+              />
+            ))}
+          </View>
+        )}
+
+        <Animated.View
+          key={`title-${step}`}
+          entering={FadeInDown.duration(300)}
+          className="mt-6"
+        >
+          <Text variant="h2" className="font-bold">
+            {copy.title}
+          </Text>
+          {step === "otp" ? (
+            <Text className="mt-3 text-base text-muted-foreground">
+              Entrez le code à {codeLength} chiffres envoyé par SMS au{" "}
+              <Text className="text-base font-semibold text-foreground">
+                {PHONE_COUNTRY.dial} {formatLocalPhone(phone)}
+              </Text>
+              .
+            </Text>
+          ) : (
+            <Text className="mt-3 text-base text-muted-foreground">
+              {copy.subtitle}
+            </Text>
+          )}
+        </Animated.View>
+
+        {step === "method" && (
+          <Animated.View
+            entering={FadeInDown.delay(120).duration(300)}
+            className="gap-4 mt-12"
+          >
+            <Button
+              size="lg"
+              variant="outline"
+              className="justify-center w-full h-12"
+              disabled={busy}
+              onPress={() => void handleGoogle()}
+            >
+              {googleLoading ? (
+                <ActivityIndicator color="#EA4335" />
+              ) : (
+                <Ionicons name="logo-google" size={18} color="#EA4335" />
+              )}
+              <Text className="text-base font-semibold">
+                Continuer avec Google
+              </Text>
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="justify-center w-full h-12 bg-black"
+              disabled={busy}
+              onPress={() => setError(APPLE_UNAVAILABLE_MESSAGE)}
+            >
+              <Ionicons name="logo-apple" size={18} color="white" />
+              <Text className="text-base font-semibold text-white">
+                Continuer avec Apple
+              </Text>
+            </Button>
+
+            <View className="flex-row gap-3 items-center my-1">
+              <View className="flex-1 h-px bg-border" />
+              <Text className="text-xs text-muted-foreground">ou</Text>
+              <View className="flex-1 h-px bg-border" />
+            </View>
+
+            <Button
+              size="lg"
+              className="justify-center w-full h-12"
+              disabled={busy}
+              onPress={() => goToStep("info")}
+            >
+              <Ionicons name="call-outline" size={18} color="white" />
+              <Text className="text-base font-semibold text-primary-foreground">
+                Continuer avec le numéro
+              </Text>
+            </Button>
+          </Animated.View>
+        )}
+
+        {step === "info" && (
+          <Animated.View
+            entering={FadeInDown.delay(80).duration(300)}
+            className="gap-5 mt-8"
+          >
+            <View className="gap-2 items-start">
+              <Label className="text-base">Nom et prénom</Label>
+              <Input
+                value={name}
+                onChangeText={setName}
+                placeholder="Nom et prénom"
+                autoCapitalize="words"
+                autoComplete="name"
+                returnKeyType="next"
+                className={cn(
+                  "h-12 focus:border-primary",
+                  infoErrors.name && "border-red-500",
+                )}
+              />
+              {infoErrors.name ? (
+                <Text className="text-xs text-red-500">{infoErrors.name}</Text>
+              ) : null}
+            </View>
+
+            <PhoneNumberField
+              value={phone}
+              onChangeText={setPhone}
+              error={infoErrors.phone}
+            />
+
+            <View className="gap-2 items-start">
+              <Label className="text-base">Genre</Label>
+              <View className="flex-row gap-3 w-full" role="radiogroup">
+                {GENDER_OPTIONS.map((option) => {
+                  const selected = gender === option.value;
+                  return (
+                    <TouchableOpacity
+                      key={option.value}
+                      activeOpacity={0.8}
+                      onPress={() => setGender(option.value)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={option.label}
+                      className={cn(
+                        "flex-row flex-1 gap-2 justify-center items-center h-12 rounded-md border",
+                        selected
+                          ? "border-primary bg-primary/10"
+                          : "border-input bg-background",
+                        infoErrors.gender && !gender && "border-red-500",
+                      )}
+                    >
+                      <Ionicons
+                        name={option.icon}
+                        size={18}
+                        color={selected ? "#0c3a6b" : "#64748b"}
+                      />
+                      <Text
+                        className={cn(
+                          "text-base font-semibold",
+                          selected ? "text-primary" : "text-foreground",
+                        )}
+                      >
+                        {option.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {infoErrors.gender && !gender ? (
+                <Text className="text-xs text-red-500">
+                  {infoErrors.gender}
+                </Text>
+              ) : null}
+            </View>
+          </Animated.View>
+        )}
+
+        {step === "otp" && (
+          <Animated.View
+            entering={FadeInDown.delay(80).duration(300)}
+            className="gap-5 mt-8"
+          >
+            <OtpInput
+              value={otp}
+              onChange={handleOtpChange}
+              length={codeLength}
+              hasError={error.length > 0}
+              disabled={loading}
+            />
+            <Text className="text-xs text-center text-muted-foreground">
+              Envoi de SMS bientôt disponible — code de démonstration : 1234
+            </Text>
+            <View className="items-center">
+              {resendIn > 0 ? (
+                <Text className="text-sm text-muted-foreground">
+                  Renvoyer le code dans {resendIn}s
+                </Text>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => void requestOtp()}
+                  disabled={loading}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                >
+                  <Text className="text-sm font-semibold underline text-primary">
+                    Renvoyer le code
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </Animated.View>
+        )}
+
+        {step === "password" && (
+          <Animated.View
+            entering={FadeInDown.delay(80).duration(300)}
+            className="gap-5 mt-8"
+          >
+            <PasswordField
+              label="Mot de passe"
+              value={password}
+              onChangeText={setPassword}
+              autoComplete="password-new"
+              error={passwordErrors.password}
+            />
+            <PasswordField
+              label="Confirmer le mot de passe"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              autoComplete="password-new"
+              error={passwordErrors.confirm}
+              onSubmitEditing={handlePasswordContinue}
+            />
+            <View className="flex-row gap-2 items-center">
+              <Ionicons
+                name={
+                  password.length >= MIN_PASSWORD_LENGTH
+                    ? "checkmark-circle"
+                    : "ellipse-outline"
+                }
+                size={16}
+                color={
+                  password.length >= MIN_PASSWORD_LENGTH ? "#16a34a" : "#94a3b8"
+                }
+              />
+              <Text className="text-sm text-muted-foreground">
+                Au moins {MIN_PASSWORD_LENGTH} caractères
+              </Text>
+            </View>
+          </Animated.View>
+        )}
+
+        {step === "legal" && (
+          <Animated.View
+            entering={FadeInDown.delay(80).duration(300)}
+            className="gap-4 mt-8"
+          >
+            <View className="flex-row gap-3 items-start p-4 rounded-xl border border-border">
+              <Checkbox
+                checked={acceptTerms}
+                onCheckedChange={(checked) => setAcceptTerms(checked === true)}
+                className="mt-0.5 size-5"
+                accessibilityLabel="Accepter les conditions générales d'utilisation"
+              />
+              <Text className="flex-1 text-sm leading-5 text-foreground">
+                J&apos;accepte les{" "}
+                <Text
+                  className="text-sm font-semibold underline text-primary"
+                  onPress={() => setLegalDocument(TERMS_DOCUMENT)}
+                >
+                  conditions générales d&apos;utilisation
+                </Text>
+              </Text>
+            </View>
+            <View className="flex-row gap-3 items-start p-4 rounded-xl border border-border">
+              <Checkbox
+                checked={acceptPrivacy}
+                onCheckedChange={(checked) =>
+                  setAcceptPrivacy(checked === true)
+                }
+                className="mt-0.5 size-5"
+                accessibilityLabel="Accepter la politique de confidentialité"
+              />
+              <Text className="flex-1 text-sm leading-5 text-foreground">
+                J&apos;accepte la{" "}
+                <Text
+                  className="text-sm font-semibold underline text-primary"
+                  onPress={() => setLegalDocument(PRIVACY_DOCUMENT)}
+                >
+                  politique de confidentialité
+                </Text>
+              </Text>
+            </View>
+          </Animated.View>
+        )}
+
+        {error.length > 0 && (
+          <Text className="mt-4 text-sm text-red-500" role="alert">
+            {error}
+          </Text>
+        )}
+
+        {step === "info" && (
+          <Button
+            size="lg"
+            className="mt-8 w-full h-12"
+            disabled={loading}
+            onPress={() => void handleInfoContinue()}
+          >
+            {loading && <ActivityIndicator color="white" />}
+            <Text className="text-base font-bold text-primary-foreground">
+              Continuer
+            </Text>
+          </Button>
+        )}
+
+        {step === "otp" && (
+          <>
+            <Button
+              size="lg"
+              className="mt-8 w-full h-12"
+              disabled={loading || otp.length !== codeLength}
+              onPress={() => void handleVerifyOtp(otp)}
+            >
+              {loading && <ActivityIndicator color="white" />}
+              <Text className="text-base font-bold text-primary-foreground">
+                Vérifier
+              </Text>
+            </Button>
+            <Button
+              variant="ghost"
+              className="self-center mt-2"
+              disabled={loading}
+              onPress={() => goToStep("info")}
+            >
+              <Text className="text-sm text-muted-foreground">
+                Modifier le numéro
+              </Text>
+            </Button>
+          </>
+        )}
+
+        {step === "password" && (
+          <Button
+            size="lg"
+            className="mt-8 w-full h-12"
+            onPress={handlePasswordContinue}
+          >
+            <Text className="text-base font-bold text-primary-foreground">
+              Continuer
+            </Text>
+          </Button>
+        )}
+
+        {step === "legal" && (
+          <Button
+            size="lg"
+            className="mt-8 w-full h-12"
+            disabled={loading || !acceptTerms || !acceptPrivacy}
+            onPress={() => void handleCreateAccount()}
+          >
+            {loading && <ActivityIndicator color="white" />}
+            <Text className="text-base font-bold text-primary-foreground">
+              Créer mon compte
+            </Text>
+          </Button>
+        )}
+
+        {step === "method" && (
+          <View className="flex-row gap-1 justify-center mt-8">
+            <Text className="text-sm text-muted-foreground">
+              Déjà un compte ?
+            </Text>
+            <Text
+              className="text-sm font-semibold underline text-primary"
+              onPress={() =>
+                router.replace({
+                  pathname: "/sign-in",
+                  params: { method: "phone" },
+                })
+              }
+            >
+              Se connecter
+            </Text>
+          </View>
+        )}
       </ScrollView>
-      <CountryCodeSheet
-        ref={countryCodeSheetRef}
-        onSelect={handleCountrySelect}
+
+      <LegalDocumentModal
+        document={legalDocument}
+        onClose={() => setLegalDocument(null)}
       />
     </KeyboardAvoidingView>
   );

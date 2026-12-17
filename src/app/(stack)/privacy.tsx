@@ -1,36 +1,11 @@
 import HeaderApp from "@/src/components/Header/HeaderApp";
 import { Text } from "@/src/components/ui/text";
+import { PRIVACY_DOCUMENT } from "@/src/data/legalContent";
 import React from "react";
 import { ScrollView, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
-const SECTIONS = [
-  {
-    title: "Collecte des données",
-    content:
-      "Ilicoo collecte les informations nécessaires au bon fonctionnement du service : nom, email, numéro de téléphone, données de localisation pour les trajets, et informations relatives aux véhicules. Ces données sont utilisées uniquement dans le cadre du service de covoiturage.",
-  },
-  {
-    title: "Utilisation des données",
-    content:
-      "Vos données personnelles servent à gérer votre compte, à mettre en relation conducteurs et passagers, à traiter les réservations et les paiements, et à vous envoyer des notifications utiles (confirmations, rappels de trajet).",
-  },
-  {
-    title: "Partage des données",
-    content:
-      "Nous ne vendons pas vos données. Les informations de contact (nom, téléphone) sont partagées uniquement avec les utilisateurs avec lesquels vous partagez un trajet, afin de faciliter la coordination.",
-  },
-  {
-    title: "Sécurité",
-    content:
-      "Nous mettons en œuvre des mesures techniques et organisationnelles pour protéger vos données contre tout accès non autorisé, perte ou altération.",
-  },
-  {
-    title: "Vos droits",
-    content:
-      "Conformément au RGPD, vous disposez d'un droit d'accès, de rectification, de suppression et de portabilité de vos données. Vous pouvez exercer ces droits en nous contactant à privacy@ilicoo.com.",
-  },
-];
+const SECTIONS = PRIVACY_DOCUMENT.sections;
 
 const PrivacyScreen = () => {
   return (

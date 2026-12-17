@@ -14,6 +14,7 @@ import CountryCodeSheet, {
 } from "@/src/data/countryCodeSheet";
 import { countryCodes, type CountryCode } from "@/src/data/countryCodes";
 import HeaderApp from "@/src/components/Header/HeaderApp";
+import { isPlaceholderEmail } from "@/src/lib/account";
 import { cn } from "@/src/lib/utils";
 import { getUser, updateProfile, type UpdateProfilePayload } from "@/src/services/user.service";
 import { queryKeys } from "@/src/services/queryKeys";
@@ -166,17 +167,19 @@ const EditProfileScreen = () => {
             entering={FadeInDown.delay(200).springify()}
             className="gap-5 mt-6"
           >
-            <View className="gap-2 items-start">
-              <Label className="text-base">Email</Label>
-              <Input
-                value={user.email}
-                editable={false}
-                className="bg-muted/50 text-muted-foreground"
-              />
-              <Text className="text-xs text-muted-foreground">
-                L&apos;email ne peut pas être modifié
-              </Text>
-            </View>
+            {!isPlaceholderEmail(user.email) && (
+              <View className="gap-2 items-start">
+                <Label className="text-base">Email</Label>
+                <Input
+                  value={user.email}
+                  editable={false}
+                  className="bg-muted/50 text-muted-foreground"
+                />
+                <Text className="text-xs text-muted-foreground">
+                  L&apos;email ne peut pas être modifié
+                </Text>
+              </View>
+            )}
 
             <View className="gap-2 items-start">
               <Label className="text-base">Nom et prénom</Label>

@@ -442,7 +442,7 @@ const EditPermitScreen = () => {
 
       <ScrollView
         className="flex-1"
-        contentContainerClassName="px-5 pb-28 pt-5"
+        contentContainerClassName="px-5 pb-safe-offset-28 pt-5"
         showsVerticalScrollIndicator={false}
       >
         <View className="flex-row gap-2 items-center p-3 mb-4 rounded-xl border border-primary/20 bg-primary/5">
@@ -555,7 +555,7 @@ const EditPermitScreen = () => {
         </View>
       </ScrollView>
 
-      <View className="absolute right-0 bottom-0 left-0 px-5 pt-3 pb-5 bg-white border-t border-gray">
+      <View className="absolute right-0 bottom-0 left-0 px-5 pt-3 pb-safe-offset-5 bg-white border-t border-gray">
         <Button
           className="rounded-xl"
           onPress={() => void onSubmit()}

@@ -427,7 +427,7 @@ const ActiveTripScreen = () => {
       </View>
 
       {selectedPassenger && (
-        <View className="absolute right-4 left-4 bottom-48 p-4 bg-white rounded-2xl border border-gray-200 shadow-lg">
+        <View className="absolute right-4 left-4 bottom-48 mb-safe p-4 bg-white rounded-2xl border border-gray-200 shadow-lg">
           <View className="flex-row items-center">
             <AvatarWithVerifiedOutline
               isVerified={selectedPassenger.isVerified}
@@ -477,7 +477,7 @@ const ActiveTripScreen = () => {
         </View>
       )}
 
-      <View className="bg-white border-t border-gray-200">
+      <View className="bg-white border-t border-gray-200 pb-safe">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
