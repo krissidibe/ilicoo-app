@@ -39,6 +39,7 @@ const PASSE_STATUSES: TripStatus[] = ["Termine", "Annule"];
 
 const statusConfig = (
   status: TripStatus,
+  vehicleType?: "CAR" | "MOTORCYCLE" | null,
 ): {
   statusColor: string;
   statusIconColor: string;
@@ -46,6 +47,7 @@ const statusConfig = (
     | "check-circle-outline"
     | "close-circle-outline"
     | "timer-outline"
+    | "motorbike"
     | "car-outline";
 } => {
   if (status === "Termine")
@@ -64,7 +66,7 @@ const statusConfig = (
     return {
       statusColor: "bg-blue-500/15 text-blue-600",
       statusIconColor: "#2563eb",
-      icon: "car-outline",
+      icon: vehicleType === "MOTORCYCLE" ? "motorbike" : "car-outline",
     };
   return {
     statusColor: "bg-amber-500/15 text-amber-600",
@@ -245,7 +247,7 @@ const RecentTripsScreen = () => {
     trip: RecentTrip,
     onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT,
   ): void => {
-    const statusStyle = statusConfig(trip.status);
+    const statusStyle = statusConfig(trip.status, trip.vehicleType);
     const myInfo = trip.myPassengerInfo;
 
     open(
@@ -385,15 +387,16 @@ const RecentTripsScreen = () => {
                     Chauffeur
                   </Text>
                   <TouchableOpacity
-                    onPress={() =>
+                    onPress={() => {
+                      close();
                       router.push({
                         pathname: "/(stack)/user-reviews",
                         params: {
                           userId: trip.driver?.id ?? "",
                           name: trip.driver?.name ?? "Chauffeur",
                         },
-                      } as any)
-                    }
+                      } as any);
+                    }}
                   >
                     <View className="flex-row gap-1 items-center">
                       <Text className="text-sm font-semibold text-foreground">

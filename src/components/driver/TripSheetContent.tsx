@@ -27,6 +27,7 @@ import { Alert, ScrollView, TouchableOpacity, View } from "react-native";
 
 const statusConfig = (
   status: MyPublishedTrip["status"],
+  vehicleType?: "CAR" | "MOTORCYCLE" | null,
 ): { statusColor: string; statusIconColor: string; icon: string } => {
   if (status === "Termine") {
     return {
@@ -46,7 +47,7 @@ const statusConfig = (
     return {
       statusColor: "bg-blue-500/15 text-blue-600",
       statusIconColor: "#2563eb",
-      icon: "car-outline",
+      icon: vehicleType === "MOTORCYCLE" ? "motorbike" : "car-outline",
     };
   }
   return {
@@ -155,7 +156,7 @@ export const TripSheetContent = ({
     );
   }
 
-  const statusStyle = statusConfig(trip.status);
+  const statusStyle = statusConfig(trip.status, trip.vehicleType);
   const pendingPassengers = trip.passengers.filter(
     (p) => p.status === "PENDING",
   );
@@ -478,7 +479,7 @@ export const TripSheetContent = ({
         </View>
         <View className="flex-row items-center">
           <MaterialCommunityIcons
-            name="car-outline"
+            name={trip.vehicleType === "MOTORCYCLE" ? "motorbike" : "car-outline"}
             size={16}
             color="#9ca3af"
           />

@@ -63,6 +63,7 @@ type Vehicule = {
 
 const statusConfig = (
   status: MyPublishedTrip["status"],
+  vehicleType?: "CAR" | "MOTORCYCLE" | null,
 ): { statusColor: string; statusIconColor: string; icon: string } => {
   if (status === "Termine") {
     return {
@@ -82,7 +83,7 @@ const statusConfig = (
     return {
       statusColor: "bg-blue-500/15 text-blue-600",
       statusIconColor: "#2563eb",
-      icon: "car-outline",
+      icon: vehicleType === "MOTORCYCLE" ? "motorbike" : "car-outline",
     };
   }
   return {
@@ -742,7 +743,7 @@ const Setting = () => {
                       </View>
                     ) : (
                       tripsFiltered.map((trip, index) => {
-                        const statusStyle = statusConfig(trip.status);
+                        const statusStyle = statusConfig(trip.status, trip.vehicleType);
                         const pendingCount = trip.passengers.filter(
                           (p) => p.status === "PENDING",
                         ).length;

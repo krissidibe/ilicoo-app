@@ -17,9 +17,10 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -107,9 +108,7 @@ const SignIn = () => {
           password,
         });
         if (response?.error) {
-          setError(
-            response.error.message ?? "Email ou mot de passe incorrect",
-          );
+          setError(response.error.message ?? "Email ou mot de passe incorrect");
           return;
         }
       }
@@ -145,6 +144,38 @@ const SignIn = () => {
     setIdentifier((current) => (current === "phone" ? "email" : "phone"));
   };
 
+  // Retour : on recule d'une étape (email → numéro) ; à la première étape
+  // seulement on quitte l'écran.
+  const isFirstStep = isSocialMethod || identifier === "phone";
+
+  const goBack = useCallback((): void => {
+    if (!isFirstStep) {
+      setError("");
+      setPassword("");
+      setIdentifier("phone");
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(auth)" as any);
+    }
+  }, [isFirstStep]);
+
+  useEffect(() => {
+    if (isFirstStep) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        goBack();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [goBack, isFirstStep]);
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -157,7 +188,8 @@ const SignIn = () => {
       >
         <TouchableOpacity
           className="flex-row gap-1 items-center self-start py-2 pr-3"
-          onPress={() => router.back()}
+          onPress={goBack}
+          disabled={loading}
           accessibilityRole="button"
           accessibilityLabel="Retour"
         >
@@ -227,7 +259,7 @@ const SignIn = () => {
               </Text>
             </Button>
 
-            <TouchableOpacity
+            {/*   <TouchableOpacity
               className="self-center py-1"
               onPress={switchIdentifier}
               disabled={loading}
@@ -239,7 +271,7 @@ const SignIn = () => {
                   ? "Se connecter avec un email"
                   : "Se connecter avec le numéro"}
               </Text>
-            </TouchableOpacity>
+            </TouchableOpacity> */}
 
             <View className="flex-row gap-1 justify-center mt-2">
               <Text className="text-sm text-muted-foreground">

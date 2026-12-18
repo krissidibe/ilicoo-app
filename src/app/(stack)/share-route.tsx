@@ -1,4 +1,7 @@
-import { PlaceSearchInput, type PlaceSearchResult } from "@/src/components/Map/PlaceSearchInput";
+import {
+  PlaceSearchInput,
+  type PlaceSearchResult,
+} from "@/src/components/Map/PlaceSearchInput";
 import { PublishRestrictionSheet } from "@/src/components/driver/PublishRestrictionSheet";
 import { Button } from "@/src/components/ui/button";
 import {
@@ -21,13 +24,13 @@ import { getUser } from "@/src/services/user.service";
 import { getVehicules } from "@/src/services/vehicle.service";
 import { useBottomSheetStore } from "@/src/store/bottomSheet.store";
 import type { VehicleApi } from "@/src/types/api";
+import { reverseGeocode } from "@/src/utils/placeLookup";
 import { calculateRouteWithGoogle } from "@/src/utils/routeGeometry";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { reverseGeocode } from "@/src/utils/placeLookup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import React from "react";
@@ -222,9 +225,8 @@ const ShareRouteScreen = () => {
 
   const { data: vehicles = [] } = useQuery(getVehicules());
   const queryClient = useQueryClient();
-  const { data: userProfile, refetch: refetchUserProfile } = useQuery(
-    getUser(),
-  );
+  const { data: userProfile, refetch: refetchUserProfile } =
+    useQuery(getUser());
   const { open: openSheet, close: closeSheet } = useBottomSheetStore();
   const [isCheckingRequirements, setIsCheckingRequirements] =
     React.useState(false);
@@ -756,7 +758,7 @@ const ShareRouteScreen = () => {
           >
             <Ionicons name="locate-outline" size={20} color="#0f172a" />
           </TouchableOpacity>
-          <View className="absolute right-5 bottom-5 mb-safe left-5 p-4 bg-white rounded-2xl border shadow-lg border-gray">
+          <View className="absolute right-5 bottom-5 left-5 p-4 bg-white rounded-2xl border shadow-lg mb-safe border-gray">
             <View className="p-3 rounded-xl border border-gray">
               <View className="flex-row gap-2 items-center">
                 <Ionicons name="location-outline" size={16} color="#6366f1" />
@@ -941,7 +943,7 @@ const ShareRouteScreen = () => {
                           selectedVehicle.type,
                         )
                       }
-                      className="flex-row gap-2 items-start p-3 rounded-xl border border-amber-200 bg-amber-50"
+                      className="flex-row gap-2 items-start p-3 bg-amber-50 rounded-xl border border-amber-200"
                     >
                       <Ionicons
                         name="alert-circle-outline"

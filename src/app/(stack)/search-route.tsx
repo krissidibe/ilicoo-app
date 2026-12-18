@@ -1,4 +1,7 @@
-import { PlaceSearchInput, type PlaceSearchResult } from "@/src/components/Map/PlaceSearchInput";
+import {
+  PlaceSearchInput,
+  type PlaceSearchResult,
+} from "@/src/components/Map/PlaceSearchInput";
 import { Button } from "@/src/components/ui/button";
 import {
   Card,
@@ -17,9 +20,10 @@ import {
   tripPriceForVehicle,
 } from "@/src/lib/utils";
 import { searchRoutes } from "@/src/services/route.service";
-import { getUser } from "@/src/services/user.service";
 import { requestRoute } from "@/src/services/routePassenger.service";
+import { getUser } from "@/src/services/user.service";
 import type { RouteApi } from "@/src/types/api";
+import { reverseGeocode } from "@/src/utils/placeLookup";
 import {
   calculateRouteWithGoogle,
   fetchRouteGeometry,
@@ -33,13 +37,13 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { reverseGeocode } from "@/src/utils/placeLookup";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import React, { useCallback, useMemo } from "react";
 import {
   Alert,
+  BackHandler,
   Dimensions,
   Modal,
   Platform,
@@ -219,6 +223,33 @@ const SearchRouteScreen = () => {
   const { data: currentUser } = useQuery(getUser());
   const canFilterWomenOnly = currentUser?.gender === "female";
   const [womenOnlyChecked, setWomenOnlyChecked] = React.useState(false);
+  const [closeConfirmVisible, setCloseConfirmVisible] = React.useState(false);
+
+  // Retour : on recule d'une étape du formulaire ; à la première étape
+  // seulement on quitte l'écran.
+  const goBack = useCallback((): void => {
+    if (step > 1) {
+      setStep((step - 1) as FormStep);
+      return;
+    }
+    router.back();
+  }, [step]);
+
+  const isFormVisible = !showMapResults && !activeMapField;
+
+  React.useEffect(() => {
+    if (!isFormVisible || step === 1) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        goBack();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [goBack, isFormVisible, step]);
   const womenOnly = canFilterWomenOnly && womenOnlyChecked;
 
   const searchAtIso = React.useMemo(() => {
@@ -1034,11 +1065,7 @@ const SearchRouteScreen = () => {
                   <Ionicons
                     name="filter-outline"
                     size={22}
-                    color={
-                      isSortOrFilterActive
-                        ? "#6366f1"
-                        : "#64748b"
-                    }
+                    color={isSortOrFilterActive ? "#6366f1" : "#64748b"}
                   />
                 </TouchableOpacity>
               </View>
@@ -1313,7 +1340,7 @@ const SearchRouteScreen = () => {
                     "flex-row gap-3 items-center p-3 mt-3 rounded-xl border",
                     womenOnly
                       ? "border-primary bg-primary/10"
-                      : "border-slate-200 bg-white",
+                      : "bg-white border-slate-200",
                   )}
                   onPress={() => setWomenOnlyChecked((current) => !current)}
                   activeOpacity={0.75}
@@ -1514,7 +1541,7 @@ const SearchRouteScreen = () => {
           >
             <Ionicons name="locate-outline" size={20} color="#0f172a" />
           </TouchableOpacity>
-          <View className="absolute right-5 bottom-5 mb-safe left-5 p-4 bg-white rounded-2xl border shadow-lg border-gray">
+          <View className="absolute right-5 bottom-5 left-5 p-4 bg-white rounded-2xl border shadow-lg mb-safe border-gray">
             <View className="p-3 rounded-xl border border-gray">
               <View className="flex-row gap-2 items-center">
                 <Ionicons name="location-outline" size={16} color="#6366f1" />
@@ -1552,15 +1579,55 @@ const SearchRouteScreen = () => {
 
   return (
     <View className="flex-1 bg-background">
+      <Modal
+        visible={closeConfirmVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setCloseConfirmVisible(false)}
+      >
+        <View className="flex-1 justify-center items-center px-6 bg-black/50">
+          <View className="p-5 w-full max-w-sm rounded-2xl bg-background">
+            <Text className="text-lg font-bold">Quitter la recherche ?</Text>
+            <Text className="mt-2 text-base text-muted-foreground">
+              Les informations saisies seront perdues.
+            </Text>
+            <View className="flex-row gap-3 mt-6">
+              <Button
+                variant="outline"
+                className="flex-1 rounded-xl"
+                onPress={() => setCloseConfirmVisible(false)}
+              >
+                <Text>Annuler</Text>
+              </Button>
+              <Button
+                className="flex-1 rounded-xl"
+                onPress={() => {
+                  setCloseConfirmVisible(false);
+                  router.back();
+                }}
+              >
+                <Text>Quitter</Text>
+              </Button>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <View className="px-5 pb-5 bg-primary pt-safe">
         <View className="flex-row justify-between items-center pt-3 mb-4">
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity onPress={goBack}>
             <Ionicons name="chevron-back" size={24} color="white" />
           </TouchableOpacity>
           <Text className="text-lg font-bold text-white">
             Rechercher un trajet
           </Text>
-          <View className="w-6" />
+          <TouchableOpacity
+            onPress={() => setCloseConfirmVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Fermer"
+          >
+            <Ionicons name="close" size={24} color="white" />
+          </TouchableOpacity>
         </View>
         <View className="flex-row gap-2">
           {[
