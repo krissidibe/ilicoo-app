@@ -22,6 +22,7 @@ import { getMyRoutes } from "@/src/services/route.service";
 import { useBottomSheetStore } from "@/src/store/bottomSheet.store";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import React from "react";
 import { Alert, ScrollView, TouchableOpacity, View } from "react-native";
 
@@ -91,8 +92,17 @@ export const TripSheetContent = ({
   inSheet = false,
   onlyDriverInfo = ONLY_DRIVER_INFO_DEFAULT,
 }: TripSheetContentProps) => {
-  const { close, expandedPassengerId, setExpandedPassengerId } =
-    useBottomSheetStore();
+  const { close } = useBottomSheetStore();
+  const router = useRouter();
+  /** Ouvre la page des avis reçus par le passager. */
+  const openPassengerReviews = (passenger: PassengerRequest): void => {
+    if (!passenger.userId) return;
+    if (inSheet) close();
+    router.push({
+      pathname: "/(stack)/user-reviews",
+      params: { userId: passenger.userId, name: passenger.name },
+    } as any);
+  };
   const handleCancelTripPress = (id: string): void => {
     Alert.alert(
       "Annuler le trajet",
@@ -189,9 +199,7 @@ export const TripSheetContent = ({
       )}
     >
       <TouchableOpacity
-        onPress={() =>
-          setExpandedPassengerId(expandedPassengerId === p.id ? null : p.id)
-        }
+        onPress={() => openPassengerReviews(p)}
         className={cn(
           "flex-row justify-between items-center p-3",
           isOnBoard ? "bg-emerald-50" : "bg-gray-50",
@@ -272,117 +280,111 @@ export const TripSheetContent = ({
               <Ionicons name="call" size={14} color="#059669" />
             </TouchableOpacity>
           )}
-          {/*   <Ionicons
-            name={expandedPassengerId === p.id ? "chevron-up" : "chevron-down"}
-            size={isOnBoard ? 16 : 18}
-            color="#64748b"
-          /> */}
+          <Ionicons name="chevron-forward" size={16} color="#64748b" />
         </View>
       </TouchableOpacity>
-      {true && (
-        <View
-          className={cn(
-            "p-3 bg-white border-t",
-            isOnBoard ? "border-emerald-200" : "border-gray-200",
-          )}
-        >
-          <View className="flex-row items-center mb-2">
-            <MaterialCommunityIcons
-              name="map-marker-outline"
-              size={14}
-              color="#2563eb"
-            />
-            <Text className="ml-1 text-xs text-muted-foreground">
-              Départ: {onlyDriverInfo ? t.from : (p.pickupAddress ?? t.from)}
-            </Text>
-          </View>
-          <View className="flex-row items-center mb-2">
-            <MaterialCommunityIcons
-              name="map-marker-outline"
-              size={14}
-              color="#e11d48"
-            />
-            <Text className="ml-1 text-xs text-muted-foreground">
-              Arrivée: {onlyDriverInfo ? t.to : (p.dropAddress ?? t.to)}
-            </Text>
-          </View>
-          <View className="flex-row items-center mb-2">
-            <MaterialCommunityIcons
-              name="calendar-outline"
-              size={14}
-              color="#9ca3af"
-            />
-            <Text className="ml-1 text-xs text-muted-foreground">
-              Date: {p.date ?? t.date}
-            </Text>
-          </View>
-          <View className="flex-row items-center mb-2">
-            <MaterialCommunityIcons
-              name="clock-outline"
-              size={14}
-              color="#9ca3af"
-            />
-            <Text className="ml-1 text-xs text-muted-foreground">
-              Heure: {p.time ?? t.time}
-            </Text>
-          </View>
-          <View className="flex-row items-center mb-2">
-            <MaterialCommunityIcons
-              name="account-group-outline"
-              size={14}
-              color="#9ca3af"
-            />
-            <Text className="ml-1 text-xs text-muted-foreground">
-              Places réservées: {p.seats}
-            </Text>
-          </View>
-          <View className="flex-row items-center mb-2">
-            <MaterialCommunityIcons
-              name="cash-multiple"
-              size={14}
-              color="#10b981"
-            />
-            <Text className="ml-1 text-xs font-semibold">
-              Prix: {p.price ?? t.price}
-            </Text>
-          </View>
-          {p.priceAmount != null && p.priceAmount > 0 ? (
-            <View className="gap-1.5 p-3 mt-2 rounded-xl bg-primary/5">
-              {(() => {
-                const split = getTripPriceCommissionSplit(p.priceAmount);
-                return (
-                  <>
-                    <View className="flex-row justify-between items-center">
-                      <Text className="text-xs text-muted-foreground">
-                        Prix total
-                      </Text>
-                      <Text className="text-xs font-semibold">
-                        {formatPriceDisplay(split.total)}
-                      </Text>
-                    </View>
-                    <View className="flex-row justify-between items-center">
-                      <Text className="text-xs text-muted-foreground">
-                        Commission Ilicoo
-                      </Text>
-                      <Text className="text-xs font-semibold">
-                        {formatPriceDisplay(split.ilicoPart)}
-                      </Text>
-                    </View>
-                    <View className="flex-row justify-between items-center">
-                      <Text className="text-xs text-muted-foreground">
-                        Votre part (conducteur)
-                      </Text>
-                      <Text className="text-xs font-semibold text-emerald-700">
-                        {formatPriceDisplay(split.driverPart)}
-                      </Text>
-                    </View>
-                  </>
-                );
-              })()}
-            </View>
-          ) : null}
+      <View
+        className={cn(
+          "p-3 bg-white border-t",
+          isOnBoard ? "border-emerald-200" : "border-gray-200",
+        )}
+      >
+        <View className="flex-row items-center mb-2">
+          <MaterialCommunityIcons
+            name="map-marker-outline"
+            size={14}
+            color="#2563eb"
+          />
+          <Text className="ml-1 text-xs text-muted-foreground">
+            Départ: {onlyDriverInfo ? t.from : (p.pickupAddress ?? t.from)}
+          </Text>
         </View>
-      )}
+        <View className="flex-row items-center mb-2">
+          <MaterialCommunityIcons
+            name="map-marker-outline"
+            size={14}
+            color="#e11d48"
+          />
+          <Text className="ml-1 text-xs text-muted-foreground">
+            Arrivée: {onlyDriverInfo ? t.to : (p.dropAddress ?? t.to)}
+          </Text>
+        </View>
+        <View className="flex-row items-center mb-2">
+          <MaterialCommunityIcons
+            name="calendar-outline"
+            size={14}
+            color="#9ca3af"
+          />
+          <Text className="ml-1 text-xs text-muted-foreground">
+            Date: {p.date ?? t.date}
+          </Text>
+        </View>
+        <View className="flex-row items-center mb-2">
+          <MaterialCommunityIcons
+            name="clock-outline"
+            size={14}
+            color="#9ca3af"
+          />
+          <Text className="ml-1 text-xs text-muted-foreground">
+            Heure: {p.time ?? t.time}
+          </Text>
+        </View>
+        <View className="flex-row items-center mb-2">
+          <MaterialCommunityIcons
+            name="account-group-outline"
+            size={14}
+            color="#9ca3af"
+          />
+          <Text className="ml-1 text-xs text-muted-foreground">
+            Places réservées: {p.seats}
+          </Text>
+        </View>
+        <View className="flex-row items-center mb-2">
+          <MaterialCommunityIcons
+            name="cash-multiple"
+            size={14}
+            color="#10b981"
+          />
+          <Text className="ml-1 text-xs font-semibold">
+            Prix: {p.price ?? t.price}
+          </Text>
+        </View>
+        {p.priceAmount != null && p.priceAmount > 0 ? (
+          <View className="gap-1.5 p-3 mt-2 rounded-xl bg-primary/5">
+            {(() => {
+              const split = getTripPriceCommissionSplit(p.priceAmount);
+              return (
+                <>
+                  <View className="flex-row justify-between items-center">
+                    <Text className="text-xs text-muted-foreground">
+                      Prix total
+                    </Text>
+                    <Text className="text-xs font-semibold">
+                      {formatPriceDisplay(split.total)}
+                    </Text>
+                  </View>
+                  <View className="flex-row justify-between items-center">
+                    <Text className="text-xs text-muted-foreground">
+                      Commission Ilicoo
+                    </Text>
+                    <Text className="text-xs font-semibold">
+                      {formatPriceDisplay(split.ilicoPart)}
+                    </Text>
+                  </View>
+                  <View className="flex-row justify-between items-center">
+                    <Text className="text-xs text-muted-foreground">
+                      Votre part (conducteur)
+                    </Text>
+                    <Text className="text-xs font-semibold text-emerald-700">
+                      {formatPriceDisplay(split.driverPart)}
+                    </Text>
+                  </View>
+                </>
+              );
+            })()}
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 

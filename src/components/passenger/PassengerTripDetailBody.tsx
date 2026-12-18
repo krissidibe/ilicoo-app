@@ -3,13 +3,13 @@ import { RouteMapView } from "@/src/components/Map/RouteMapView";
 import { Text } from "@/src/components/ui/text";
 import { VerifiedBadge } from "@/src/components/VerifiedBadge";
 import type { RecentTrip } from "@/src/data/recentTrips";
-import { formatVehicleDetails } from "@/src/lib/tripSchedule";
+import { formatVehicleDetails, isDepartureDue } from "@/src/lib/tripSchedule";
 import { cn } from "@/src/lib/utils";
 import { queryKeys } from "@/src/services/queryKeys";
 import { cancelMyTrip } from "@/src/services/routePassenger.service";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Linking,
@@ -52,6 +52,36 @@ export const PassengerTripDetailBody = ({
   });
 
   const myInfo = trip.myPassengerInfo;
+
+  // Annulation possible uniquement avant l'heure du trajet : à l'heure pile
+  // ou après, le bouton disparaît (même si l'écran reste ouvert).
+  const [, setTick] = useState(0);
+  const departureReached = isDepartureDue(trip.departureAt);
+  useEffect(() => {
+    if (!trip.departureAt || isDepartureDue(trip.departureAt)) return;
+    const interval = setInterval(() => {
+      if (isDepartureDue(trip.departureAt)) {
+        setTick((n) => n + 1);
+        clearInterval(interval);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [trip.departureAt]);
+  const canCancelTrip =
+    Boolean(trip.canCancel && trip.routePassengerId) && !departureReached;
+
+  const confirmCancel = (): void => {
+    // L'heure a pu passer pendant que la confirmation était affichée.
+    if (isDepartureDue(trip.departureAt)) {
+      setTick((n) => n + 1);
+      Alert.alert(
+        "Annulation impossible",
+        "L'heure du trajet est passée, vous ne pouvez plus annuler.",
+      );
+      return;
+    }
+    cancelMutation.mutate(trip.routePassengerId!);
+  };
 
   const callDriver = async (phone: string): Promise<void> => {
     const phoneUrl = `tel:${phone}`;
@@ -342,7 +372,7 @@ export const PassengerTripDetailBody = ({
           </View>
         )}
 
-        {trip.canCancel && trip.routePassengerId && (
+        {canCancelTrip && (
           <TouchableOpacity
             onPress={() => {
               Alert.alert(
@@ -353,8 +383,7 @@ export const PassengerTripDetailBody = ({
                   {
                     text: "Oui, annuler",
                     style: "destructive",
-                    onPress: () =>
-                      cancelMutation.mutate(trip.routePassengerId!),
+                    onPress: confirmCancel,
                   },
                 ],
               );

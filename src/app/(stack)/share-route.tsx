@@ -622,8 +622,8 @@ const ShareRouteScreen = () => {
     }
 
     Alert.alert(
-      "Annuler le trajet",
-      "Voulez-vous vraiment annuler la publication de ce trajet ? Vos modifications seront perdues.",
+      "Annuler la publication",
+      "Voulez-vous vraiment ? Vos modifications seront perdues.",
       [
         { text: "Non", style: "cancel" },
         {
@@ -801,7 +801,7 @@ const ShareRouteScreen = () => {
           <TouchableOpacity
             onPress={() => {
               if (step === 1) {
-                handleGoBack();
+                router.back();
               } else {
                 setStep((x) => (x - 1) as FormStep);
               }
@@ -813,7 +813,7 @@ const ShareRouteScreen = () => {
             Publier un trajet
           </Text>
           {step !== 1 ? (
-            <TouchableOpacity onPress={() => router.back()}>
+            <TouchableOpacity onPress={() => handleGoBack()}>
               <Ionicons name="close" size={24} color="white" />
             </TouchableOpacity>
           ) : (
